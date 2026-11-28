@@ -32,6 +32,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCountry } from '@/contexts/CountryContext';
 import { useStoreSettings, useUpsertStoreSettings } from '@/hooks/useSettings';
 import ShippingOffersSection from '@/components/shipping/ShippingOffersSection';
+import ShippingTiersPanel from '@/components/shipping/ShippingTiersPanel';
+import { coverageIssues, fromLabel } from '@/lib/shippingTiers';
 import {
   useShippingStats,
   useShipmentDetail,
@@ -983,6 +985,7 @@ function ShippingRatesSection() {
   const [showForm, setShowForm] = useState(false);
   const [editingRate, setEditingRate] = useState<ShippingRate | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ShippingRate | null>(null);
+  const [govFilter, setGovFilter] = useState('');
 
   const emptyRateForm = {
     governorate: EGYPT_GOVERNORATES[0],
@@ -1053,6 +1056,8 @@ function ShippingRatesSection() {
 
   const isDefaultCompany = !!selectedCompanyId && storeSettings?.default_shipping_company_id === selectedCompanyId;
   const selectedCompanyName = companies.find((c) => c.id === selectedCompanyId)?.company_name ?? '';
+  const issues = useMemo(() => coverageIssues(rates, EGYPT_GOVERNORATES), [rates]);
+  const shownRates = govFilter ? rates.filter((r) => r.governorate === govFilter) : rates;
 
   // Shared by the add-new panel above the table and the inline edit row
   // inside it — identical fields, so it lives in one place.
@@ -1154,7 +1159,7 @@ function ShippingRatesSection() {
 
         <button onClick={openAdd} disabled={!selectedCompanyId} className="btn-primary flex items-center gap-1.5 text-sm disabled:opacity-50">
           <Plus size={14} />
-          إضافة سعر
+          إضافة أسعار
         </button>
       </div>
 
@@ -1186,21 +1191,48 @@ function ShippingRatesSection() {
         )}
       </div>
 
-      {/* Add-new only. Editing renders inline under its own row below, so the
-          admin never gets yanked back up to the top of a long list. */}
-      {showForm && !editingRate && (
-        <div className="bg-blue-50/40 border border-blue-100 rounded-2xl p-5 mb-4" dir="rtl">
-          <div className="flex items-center justify-between mb-5">
-            <h3 className="font-bold text-gray-800">إضافة سعر شحن — {selectedCompanyName}</h3>
-            <button
-              onClick={closeForm}
-              className="p-1.5 rounded-xl hover:bg-white text-gray-400"
-            >
-              <X size={18} />
-            </button>
-          </div>
-          {rateFormFields}
+      {rates.length > 0 && (
+        <div className="flex items-center gap-2 mb-3">
+          <select
+            value={govFilter}
+            onChange={(e) => setGovFilter(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-gray-200 text-sm outline-none focus:border-blue-400"
+            aria-label="فلترة بالمحافظة"
+          >
+            <option value="">كل المحافظات ({rates.length} سعر)</option>
+            {EGYPT_GOVERNORATES.map((g) => (
+              <option key={g} value={g}>{g}</option>
+            ))}
+          </select>
         </div>
+      )}
+
+      {/* Add-new only (a whole weight ladder, for one or many governorates). Editing a single row renders inline under
+          its own row below, so the admin never gets yanked back up to the top of a long list. */}
+      {showForm && !editingRate && selectedCompanyId && (
+        <ShippingTiersPanel
+          companyId={selectedCompanyId}
+          companyName={selectedCompanyName}
+          existingRates={rates}
+          flatRate={Number(storeSettings?.default_shipping_cost) || 45}
+          onClose={closeForm}
+        />
+      )}
+
+      {isDefaultCompany && issues.size > 0 && (
+        <details className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-4 text-sm text-amber-900" data-testid="rate-issues">
+          <summary className="cursor-pointer font-semibold">
+            {issues.size} محافظة فيها أوزان من غير سعر محدد، وهتتحسب بالسعر الثابت العام ({Number(storeSettings?.default_shipping_cost) || 45} ج.م)
+          </summary>
+          <ul className="mt-2 space-y-1 text-xs">
+            {[...issues.entries()].map(([gov, list]) => (
+              <li key={gov}>
+                <button type="button" onClick={() => setGovFilter(gov)} className="font-bold hover:underline">{gov}</button>
+                <span>: {list.join('، ')}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {isLoading ? (
@@ -1227,13 +1259,13 @@ function ShippingRatesSection() {
               </tr>
             </thead>
             <tbody>
-              {rates.map((rate) => {
+              {shownRates.map((rate) => {
                 const isEditingThis = editingRate?.id === rate.id;
                 return (
                   <Fragment key={rate.id}>
                     <tr className={`border-b border-gray-50 ${isEditingThis ? 'bg-blue-50/50' : 'hover:bg-gray-50/50'}`}>
                       <td className="py-2 px-2 font-semibold text-gray-700">{rate.governorate}</td>
-                      <td className="py-2 px-2 text-gray-500">{rate.weight_from_kg}</td>
+                      <td className="py-2 px-2 text-gray-500">{fromLabel(rate.weight_from_kg)}</td>
                       <td className="py-2 px-2 text-gray-500">{rate.weight_to_kg ?? '∞'}</td>
                       <td className="py-2 px-2 font-bold text-gray-800">{rate.price} ج.م</td>
                       <td className="py-2 px-2">

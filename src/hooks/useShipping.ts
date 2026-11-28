@@ -5,6 +5,8 @@ import { toast } from 'sonner';
 import { useCountry } from '@/contexts/CountryContext';
 import type { Order, ShippingAddress } from '@/hooks/useOrders';
 import { notifyOrderStatusChange, getCurrentOrderStatus } from '@/lib/orderStatusEmail';
+import type { TierRow } from '@/lib/shippingTiers';
+import { tiersPayload } from '@/lib/shippingTiers';
 
 /* ────────────────────────────────────────────── */
 /* Types */
@@ -502,5 +504,36 @@ export function useDeleteShippingRate() {
       toast.success('تم حذف السعر');
     },
     onError: (e: Error) => toast.error('فشل الحذف: ' + e.message),
+  });
+}
+
+export interface ReplaceShippingTiersInput {
+  shipping_company_id: string;
+  governorates: string[];
+  tiers: TierRow[];
+  /** replace: the governorates' current tiers are swapped for these; append: added next to them (refused on overlap) */
+  mode: 'replace' | 'append';
+}
+
+/** Sets a whole weight ladder for many governorates at once, in one transaction (see replace_shipping_rate_tiers). */
+export function useReplaceShippingTiers() {
+  const qc = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (input: ReplaceShippingTiersInput) => {
+      const { data, error } = await supabase.rpc('replace_shipping_rate_tiers', {
+        p_company_id: input.shipping_company_id,
+        p_governorates: input.governorates,
+        p_tiers: tiersPayload(input.tiers),
+        p_mode: input.mode,
+      });
+      if (error) throw new Error(error.message);
+      return (data ?? {}) as { deleted?: number; inserted?: number; governorates?: number };
+    },
+    onSuccess: (res, input) => {
+      qc.invalidateQueries({ queryKey: ['shipping-rates', input.shipping_company_id] });
+      toast.success(`تم حفظ ${res.inserted ?? 0} سعر لـ ${res.governorates ?? input.governorates.length} محافظة${res.deleted ? `، واتشال ${res.deleted} سعر قديم` : ''}`);
+    },
+    onError: (e: Error) => toast.error('فشل الحفظ: ' + e.message),
   });
 }

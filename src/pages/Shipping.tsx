@@ -966,7 +966,7 @@ export default function Shipping() {
 
 function ShippingRatesSection() {
   const { data: companies = [] } = useShippingCompaniesForShipping();
-  const { data: storeSettings } = useStoreSettings();
+  const { data: storeSettings, isLoading: settingsLoading } = useStoreSettings();
   const upsertStoreSettings = useUpsertStoreSettings();
 
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
@@ -975,10 +975,12 @@ function ShippingRatesSection() {
     if (selectedCompanyId) return;
     if (storeSettings?.default_shipping_company_id) {
       setSelectedCompanyId(storeSettings.default_shipping_company_id);
-    } else if (companies.length > 0) {
+    } else if (!settingsLoading && companies.length > 0) {
+      // Only once the settings have answered: otherwise the list (usually first to load) would win and the page
+      // would open on its first company instead of the default one.
       setSelectedCompanyId(companies[0].id);
     }
-  }, [storeSettings, companies, selectedCompanyId]);
+  }, [storeSettings, settingsLoading, companies, selectedCompanyId]);
 
   const { data: rates = [], isLoading } = useShippingRates(selectedCompanyId || null);
   const upsertRate = useUpsertShippingRate();

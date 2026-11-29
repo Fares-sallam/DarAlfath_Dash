@@ -63,6 +63,7 @@ import { useCatalogNodes } from '@/hooks/useCatalog';
 import { buildTree } from '@/lib/catalogTree';
 import { bookInNode, indexNodes, linksFromProduct } from '@/lib/bookPlacement';
 import { CHIP_STYLE, PlacementChips } from '@/components/catalog/PlacementChips';
+import BookPlacementPicker from '@/components/books/BookPlacementPicker';
 import { useCountry } from '@/contexts/CountryContext';
 
 interface VariantForm {
@@ -1960,105 +1961,25 @@ export default function Books() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <BookPlacementPicker
+                    nodes={catalogNodes}
+                    categories={categories}
+                    series={allSeries}
+                    value={{ categoryId: form.category_id, extraIds: form.additionalCategoryIds, seriesIds: form.seriesIds }}
+                    onChange={(next) => setForm((f) => ({ ...f, category_id: next.categoryId, additionalCategoryIds: next.extraIds, seriesIds: next.seriesIds }))}
+                  />
+
+                  {!isBundle && (
                     <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                        التصنيف الأساسي <span className="text-xs font-normal text-emerald-700">(واحد بس، هو مكان الكتاب الأصلي)</span>
-                      </label>
-                      <select
-                        value={form.category_id}
-                        onChange={(e) => setForm((f) => ({ ...f, category_id: e.target.value }))}
+                      <label className="block text-sm font-semibold text-gray-700 mb-1.5">رقم ISBN</label>
+                      <input
+                        value={form.isbn}
+                        onChange={(e) => setForm((f) => ({ ...f, isbn: e.target.value }))}
                         className="input-field"
-                      >
-                        <option value="">اختر التصنيف</option>
-                        {categories.map((c) => (
-                          <option key={c.id} value={c.id}>{c.name}</option>
-                        ))}
-                      </select>
+                        placeholder="978-XXXXXXXXXX"
+                      />
                     </div>
-
-                    {!isBundle && (
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-1.5">رقم ISBN</label>
-                        <input
-                          value={form.isbn}
-                          onChange={(e) => setForm((f) => ({ ...f, isbn: e.target.value }))}
-                          className="input-field"
-                          placeholder="978-XXXXXXXXXX"
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1.5">السلاسل</label>
-                    <div className="flex flex-wrap gap-2">
-                      {allSeries.map((s) => {
-                        const selected = form.seriesIds.includes(s.id);
-                        return (
-                          <button
-                            key={s.id}
-                            type="button"
-                            onClick={() =>
-                              setForm((f) => ({
-                                ...f,
-                                seriesIds: selected
-                                  ? f.seriesIds.filter((id) => id !== s.id)
-                                  : [...f.seriesIds, s.id],
-                              }))
-                            }
-                            className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
-                              selected
-                                ? 'bg-blue-700 text-white border-blue-700'
-                                : 'border-gray-200 text-gray-600 hover:border-blue-300'
-                            }`}
-                          >
-                            {s.name}
-                          </button>
-                        );
-                      })}
-                      {allSeries.length === 0 && (
-                        <p className="text-xs text-gray-400">لا توجد سلاسل، أضف من صفحة السلاسل</p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                      تصنيفات إضافية <span className="text-xs font-normal text-gray-400">(اختياري، كذا واحد. الكتاب بيظهر فيها كمان لكنها مش مكانه الأصلي، والتصنيف الأساسي مش بيظهر هنا)</span>
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      {categories
-                        .filter((c) => c.id !== form.category_id)
-                        .map((c) => {
-                          const selected = form.additionalCategoryIds.includes(c.id);
-                          return (
-                            <button
-                              key={c.id}
-                              type="button"
-                              onClick={() =>
-                                setForm((f) => ({
-                                  ...f,
-                                  additionalCategoryIds: selected
-                                    ? f.additionalCategoryIds.filter((id) => id !== c.id)
-                                    : [...f.additionalCategoryIds, c.id],
-                                }))
-                              }
-                              className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
-                                selected
-                                  ? 'bg-blue-700 text-white border-blue-700'
-                                  : 'border-gray-200 text-gray-600 hover:border-blue-300'
-                              }`}
-                            >
-                              {c.name}
-                            </button>
-                          );
-                        })}
-                      {categories.length <= 1 && (
-                        <p className="text-xs text-gray-400">مفيش تصنيفات تانية لسه</p>
-                      )}
-                    </div>
-                  </div>
+                  )}
 
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center gap-1.5">

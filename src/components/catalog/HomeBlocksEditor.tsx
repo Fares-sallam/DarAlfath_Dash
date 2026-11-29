@@ -10,7 +10,8 @@ import { ancestorsOf, homeShelfIssue, homeShelfNodes, NODE_TYPE_LABELS, type Cat
 import { reorderRelative, stepInList } from '@/lib/dragSort';
 import { blockFromDraft, blocksWithDraft, draftFromBlock, newDraft, type BlockDraft } from '@/lib/homeBlockDraft';
 import {
-  BLOCK_META, BOOK_RELATED_KEY, BOOK_SHELF_KIND, CUSTOM_META, FILTER_SHELF_KIND, FILTER_SOURCES, PAGE_STRIP_KIND, PROMO_KIND, blockDefaults, bookShelfIds,
+  BLOCK_META, BOOK_RELATED_KEY, BOOK_SHELF_KIND, CUSTOM_META, FILTER_SHELF_KIND, FILTER_SOURCES, LIBRARY_TILE_KIND, PAGE_STRIP_KIND, PROMO_KIND, TILE_DEFAULT_TITLE, TILE_SHAPES,
+  tileOf, blockDefaults, bookShelfIds,
   copyLayout, filterSourceOf, hasCustomLook, newBlockKey, pageStripOf, promoOf, resolveHomeBlocks, rowsFor, scheduleState, type HomeBlock, type HomeChannel,
 } from '@/lib/homeBlocks';
 import { SHELF_KIND, parseShelfLimit, shelfKeyFor } from '@/lib/homeShelves';
@@ -87,7 +88,7 @@ export default function HomeBlocksEditor({ channel }: { channel: HomeChannel }) 
   const scopeChoices = selectableNodes.map(choiceOf);
   if (missingChoice) scopeChoices.push(missingChoice);
   const open = (block: HomeBlock) => { setDraft(draftFromBlock(block)); setProblem(''); };
-  const openNew = (kind: 'category-shelf' | 'book-shelf' | 'filter-shelf' | 'promo') => { setDraft(newDraft(kind)); setProblem(''); };
+  const openNew = (kind: 'category-shelf' | 'book-shelf' | 'filter-shelf' | 'promo' | 'library-tile') => { setDraft(newDraft(kind)); setProblem(''); };
   const close = () => { setDraft(null); setProblem(''); };
 
   const saveBlocks = (next: HomeBlock[]) => save.mutateAsync(rowsFor(next));
@@ -142,6 +143,7 @@ export default function HomeBlocksEditor({ channel }: { channel: HomeChannel }) 
   const customName = (b: HomeBlock) => {
     if (b.kind === BOOK_SHELF_KIND) return b.title || CUSTOM_META[BOOK_SHELF_KIND].label;
     if (b.kind === FILTER_SHELF_KIND) return b.title || FILTER_SOURCES[filterSourceOf(b.config)].title;
+    if (b.kind === LIBRARY_TILE_KIND) return b.title || TILE_DEFAULT_TITLE;
     return b.title || promoOf(b.config).buttonLabel || CUSTOM_META[PROMO_KIND].label;
   };
   const nameOf = (b: HomeBlock) => {
@@ -163,6 +165,10 @@ export default function HomeBlocksEditor({ channel }: { channel: HomeChannel }) 
     if (b.kind === FILTER_SHELF_KIND) {
       const scope = b.nodeId ? byId.get(b.nodeId)?.name_ar ?? 'تصنيف محذوف (راجع نطاق الرف)' : 'المتجر كله';
       return [FILTER_SOURCES[filterSourceOf(b.config)].label, scope, b.limit != null ? `أول ${b.limit}` : null].filter(Boolean).join(' · ');
+    }
+    if (b.kind === LIBRARY_TILE_KIND) {
+      const tile = tileOf(b.config);
+      return [CUSTOM_META[LIBRARY_TILE_KIND].label, TILE_SHAPES[tile.shape], 'بيفتح كل الكتب الإلكترونية'].join(' · ');
     }
     if (b.kind === PROMO_KIND) {
       const promo = promoOf(b.config);
@@ -260,6 +266,9 @@ export default function HomeBlocksEditor({ channel }: { channel: HomeChannel }) 
           <button type="button" onClick={() => openNew('book-shelf')} className="btn-secondary flex items-center gap-1.5 whitespace-nowrap" data-testid="add-book-shelf"><Plus size={15} /> {CUSTOM_META[BOOK_SHELF_KIND].label}</button>
           <button type="button" onClick={() => openNew('filter-shelf')} className="btn-secondary flex items-center gap-1.5 whitespace-nowrap" data-testid="add-filter-shelf"><Plus size={15} /> {CUSTOM_META[FILTER_SHELF_KIND].label}</button>
           <button type="button" onClick={() => openNew('promo')} className="btn-secondary flex items-center gap-1.5 whitespace-nowrap" data-testid="add-promo"><Plus size={15} /> {CUSTOM_META[PROMO_KIND].label}</button>
+          {!isApp && (
+            <button type="button" onClick={() => openNew('library-tile')} className="btn-secondary flex items-center gap-1.5 whitespace-nowrap" data-testid="add-library-tile"><Plus size={15} /> {CUSTOM_META[LIBRARY_TILE_KIND].label}</button>
+          )}
         </div>
 
         {draft && (

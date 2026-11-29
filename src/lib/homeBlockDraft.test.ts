@@ -106,3 +106,48 @@ describe('the look in the form', () => {
     expect(blocksWithDraft([a, b], null, 'web')).toEqual({ blocks: [a, b], focus: null });
   });
 });
+
+describe('the e-library tile form', () => {
+  it('a new tile starts with the standard look and needs no books', () => {
+    const draft = newDraft('library-tile');
+    expect(fieldsFor(draft, 'web')).toEqual(['title', 'subtitle']);
+    const made = blockFromDraft(draft, null, 'web', 3);
+    expect(made.ok).toBe(true);
+    if (made.ok) {
+      expect(made.block).toMatchObject({ kind: 'library-tile', title: null, subtitle: null, limit: null, nodeId: null, sortOrder: 3 });
+      expect(made.block.config).toMatchObject({ tile: { shape: 'banner', bg: 'navy', fg: 'white', icon: 'phone' } });
+    }
+  });
+
+  it('keeps what was chosen: words, shape, colours, font, alignment, icon picture and the dates', () => {
+    const draft = {
+      ...newDraft('library-tile'), title: ' مكتبتنا ', subtitle: 'اقرأ', startsAt: '2026-12-01T00:00', devices: 'mobile' as const,
+      tile: { ...newDraft('library-tile').tile, shape: 'square' as const, bg: '#0a3c5f', fg: 'mint', border: 'teal', font: 'text' as const, align: 'center' as const, icon: 'image' as const, iconImageUrl: 'https://cdn.example/l.png' },
+    };
+    const made = blockFromDraft(draft, null, 'web', 0);
+    expect(made.ok).toBe(true);
+    if (made.ok) {
+      expect(made.block).toMatchObject({ title: 'مكتبتنا', subtitle: 'اقرأ' });
+      expect(made.block.window.devices).toBe('mobile');
+      // and the form reads it back the same
+      const again = draftFromBlock({ ...made.block, key: 'block:t', saved: true });
+      expect(again.tile).toMatchObject({ shape: 'square', bg: '#0a3c5f', fg: 'mint', border: 'teal', font: 'text', align: 'center', icon: 'image', iconImageUrl: 'https://cdn.example/l.png' });
+    }
+  });
+
+  it('refuses a colour that is neither a house colour nor a code, and an image icon with no picture', () => {
+    const base = newDraft('library-tile');
+    expect(blockFromDraft({ ...base, tile: { ...base.tile, bg: 'red' } }, null, 'web', 0)).toMatchObject({ ok: false, problem: expect.stringContaining('الخلفية') });
+    expect(blockFromDraft({ ...base, tile: { ...base.tile, border: '#12' } }, null, 'web', 0)).toMatchObject({ ok: false, problem: expect.stringContaining('الإطار') });
+    expect(blockFromDraft({ ...base, tile: { ...base.tile, icon: 'image', iconImageUrl: null } }, null, 'web', 0)).toMatchObject({ ok: false, problem: expect.stringContaining('صورة') });
+    expect(blockFromDraft({ ...base, tile: { ...base.tile, linkUrl: 'https://evil.example' } }, null, 'web', 0)).toMatchObject({ ok: false });
+  });
+
+  it('shows in the preview as soon as it can be saved', () => {
+    const blocks: HomeBlock[] = [];
+    const { blocks: next, focus } = blocksWithDraft(blocks, { ...newDraft('library-tile'), title: 'مكتبة' }, 'web');
+    expect(next).toHaveLength(1);
+    expect(next[0]).toMatchObject({ key: DRAFT_KEY, kind: 'library-tile', title: 'مكتبة' });
+    expect(focus).toBe(DRAFT_KEY);
+  });
+});

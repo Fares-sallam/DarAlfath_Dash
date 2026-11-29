@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALWAYS, BLOCK_DEFAULTS, BLOCK_KEYS, BOOK_RELATED_KEY, blockDefaults, blockProblem, blockStatus, blockText, bookShelfIds, configFor, copyLayout,
-  DEFAULT_LOOK, filterSourceOf, hasCustomLook, hasHomeLayout, lookFieldsFor, lookOf, normalizeLook, withLook, pageStripOf, promoOf, resolveHomeBlocks, rowsFor, scheduleState, windowOf, type HomeBlock, type HomeLayoutRow, type LiveContext,
+  DEFAULT_LOOK, DEFAULT_TILE, LIBRARY_TILE_KIND, filterSourceOf, hasCustomLook, hasHomeLayout, isTileColor, lookFieldsFor, lookOf, normalizeLook, withLook, pageStripOf, promoOf, resolveHomeBlocks, rowsFor, scheduleState, tileColorCss, tileConfig, tileContrast, tileOf, windowOf, type HomeBlock, type HomeLayoutRow, type LiveContext,
 } from './homeBlocks';
 
 const row = (key: string, order: number, over: Partial<HomeLayoutRow> = {}): HomeLayoutRow => ({
@@ -291,5 +291,64 @@ describe('the look of a block', () => {
     const blocks = resolveHomeBlocks(rows);
     expect(rowsFor(blocks)[0].config).toEqual({ look: { layout: 'grid', background: 'soft' } });
     expect(copyLayout(rows, [], 'web', 'app').rows.find((r) => r.section_key === 'offers')!.config).toEqual({ look: { layout: 'grid', background: 'soft' } });
+  });
+});
+
+describe('the e-library tile', () => {
+  it('reads a saved tile, and anything unreadable falls back to the standard one', () => {
+    expect(tileOf(null)).toEqual(DEFAULT_TILE);
+    expect(tileOf({ tile: 'nonsense' })).toEqual(DEFAULT_TILE);
+    const t = tileOf({ tile: { shape: 'square', bg: '#0A3C5F', fg: 'mint', border: 'teal', font: 'text', size: 'lg', weight: 'regular', align: 'center', icon: 'reader', icon_side: 'end', link_url: '/search' } });
+    expect(t).toMatchObject({ shape: 'square', bg: '#0A3C5F', fg: 'mint', border: 'teal', font: 'text', size: 'lg', weight: 'regular', align: 'center', icon: 'reader', iconSide: 'end', linkUrl: '/search' });
+    // bad values are not carried over
+    expect(tileOf({ tile: { shape: 'round', bg: 'red', fg: '#12', border: 'blue', size: 'xl', icon: 'sparkles', link_url: 'https://evil.example' } }))
+      .toEqual(DEFAULT_TILE);
+    expect(tileOf({ tile: { icon: 'image', icon_image_url: 'http://insecure.example/a.png' } }).iconImageUrl).toBeNull();
+    expect(tileOf({ tile: { icon: 'image', icon_image_url: 'https://cdn.example/a.png' } }).iconImageUrl).toBe('https://cdn.example/a.png');
+  });
+
+  it('what is saved reads back the same, and an image only travels with the image icon', () => {
+    const t = { ...DEFAULT_TILE, shape: 'compact' as const, bg: '#123abc', border: 'teal', icon: 'image' as const, iconImageUrl: 'https://cdn.example/l.png', linkUrl: '/ebooks' };
+    expect(tileOf(tileConfig(t))).toEqual(t);
+    const other = tileConfig({ ...DEFAULT_TILE, icon: 'phone', iconImageUrl: 'https://cdn.example/l.png' });
+    expect(JSON.stringify(other)).not.toContain('cdn.example');
+    expect(JSON.stringify(tileConfig(DEFAULT_TILE))).not.toContain('link_url');
+  });
+
+  it('is a kind of its own: resolved with its settings, window and title, and kept off the app', () => {
+    const rows: HomeLayoutRow[] = [
+      { section_key: 'block:t1', kind: LIBRARY_TILE_KIND, node_id: null, title_ar: 'المكتبة', subtitle_ar: null, item_limit: null, visible: true, sort_order: 0, config: tileConfig(DEFAULT_TILE), devices: 'mobile' },
+      { section_key: 'new-arrivals', kind: 'new-arrivals', node_id: null, title_ar: null, subtitle_ar: null, item_limit: null, visible: true, sort_order: 1 },
+    ];
+    const blocks = resolveHomeBlocks(rows, 'web');
+    const tile = blocks.find((b) => b.key === 'block:t1');
+    expect(tile?.kind).toBe(LIBRARY_TILE_KIND);
+    expect(tile?.window.devices).toBe('mobile');
+    expect(tile?.title).toBe('المكتبة');
+    const copied = copyLayout(rows, [], 'web', 'app');
+    expect(copied.rows.map((r) => r.section_key)).not.toContain('block:t1');
+    expect(copyLayout(rows, [], 'web', 'web').rows.map((r) => r.section_key)).toContain('block:t1');
+  });
+
+  it('checks the words and the picture before saving', () => {
+    const base = { kind: LIBRARY_TILE_KIND as typeof LIBRARY_TILE_KIND, title: null as string | null, subtitle: null as string | null, nodeId: null, window: { startsAt: null, endsAt: null, countries: null, devices: 'all' as const } };
+    expect(blockProblem({ ...base, config: tileConfig(DEFAULT_TILE) })).toBeNull();
+    expect(blockProblem({ ...base, title: 'ا'.repeat(81), config: tileConfig(DEFAULT_TILE) })).toMatch(/80/);
+    expect(blockProblem({ ...base, subtitle: 'ا'.repeat(201), config: tileConfig(DEFAULT_TILE) })).toMatch(/200/);
+    expect(blockProblem({ ...base, config: { tile: { icon: 'image' } } })).toMatch(/صورة/);
+  });
+
+  it('colours: brand names and hex are valid, the contrast tells readable from not', () => {
+    expect(isTileColor('navy')).toBe(true);
+    expect(isTileColor('#ABCDEF')).toBe(true);
+    expect(isTileColor('#abc')).toBe(false);
+    expect(isTileColor('red')).toBe(false);
+    expect(tileColorCss('teal')).toBe('#2aa3ab');
+    expect(tileColorCss('#ABCDEF')).toBe('#abcdef');
+    expect(tileColorCss('surface')).toBe('var(--surface)');
+    expect(tileColorCss('nonsense')).toBe('#054180');
+    expect(tileContrast('white', 'navy')).toBeGreaterThan(8);
+    expect(tileContrast('mint', 'white')).toBeLessThan(1.5);
+    expect(tileContrast('text', 'navy')).toBeNull();
   });
 });

@@ -8,7 +8,9 @@ import { useCountries } from '@/hooks/useSettings';
 import { fieldsFor, type BlockDraft } from '@/lib/homeBlockDraft';
 import {
   BACKGROUND_LABELS, BOOK_SHELF_KIND, CUSTOM_META, DIVIDER_LABELS, FILTER_SHELF_KIND, FILTER_SOURCES, LAYOUT_LABELS, MAX_LINK_LABEL, MAX_PICKED_BOOKS,
-  PROMO_KIND, PROMO_TONES, blockDefaults, lookFieldsFor,
+  LIBRARY_TILE_KIND, MAX_TILE_SUBTITLE, MAX_TILE_TITLE, PROMO_KIND, PROMO_TONES, TILE_ALIGNS, TILE_COLORS, TILE_DEFAULT_SUBTITLE, TILE_DEFAULT_TITLE, TILE_FONTS,
+  TILE_ICONS, TILE_ICON_SIDES, TILE_SHAPES, TILE_SIZES, TILE_WEIGHTS, DEFAULT_TILE, blockDefaults, isTileColor, lookFieldsFor, tileContrast,
+  type TileAlign, type TileFont, type TileIconKind, type TileIconSide, type TileShape, type TileSettings, type TileSize, type TileWeight,
   type BlockBackground, type BlockLook, type Devices, type DividerMode, type FilterSource, type HomeChannel, type PromoTone, type ShelfLayout,
 } from '@/lib/homeBlocks';
 import { reorderRelative, stepInList } from '@/lib/dragSort';
@@ -34,7 +36,7 @@ interface Props {
 const heading = (draft: BlockDraft) => {
   if (draft.std) return null;
   if (draft.kind === SHELF_KIND) return 'رف تصنيف';
-  if (draft.kind === BOOK_SHELF_KIND || draft.kind === FILTER_SHELF_KIND || draft.kind === PROMO_KIND) return CUSTOM_META[draft.kind].label;
+  if (draft.kind === BOOK_SHELF_KIND || draft.kind === FILTER_SHELF_KIND || draft.kind === PROMO_KIND || draft.kind === LIBRARY_TILE_KIND) return CUSTOM_META[draft.kind].label;
   return null;
 };
 
@@ -51,10 +53,11 @@ export default function HomeBlockForm({ channel, draft, onChange, nodes, problem
   const titleHint = defaults?.title
     ?? (draft.kind === BOOK_SHELF_KIND ? 'كتب مختارة'
       : draft.kind === FILTER_SHELF_KIND ? FILTER_SOURCES[draft.source].title
-        : draft.kind === PROMO_KIND ? 'العنوان' : scopeName ?? 'لو فاضي بنكتب اسم التصنيف');
+        : draft.kind === PROMO_KIND ? 'العنوان' : draft.kind === LIBRARY_TILE_KIND ? TILE_DEFAULT_TITLE : scopeName ?? 'لو فاضي بنكتب اسم التصنيف');
   const limitLabel = defaults?.limitLabel ?? 'عدد الكتب';
   const limitHint = defaults?.limit != null ? String(defaults.limit) : draft.kind === FILTER_SHELF_KIND ? '12' : 'الكل';
   const isPromo = draft.kind === PROMO_KIND;
+  const isTile = draft.kind === LIBRARY_TILE_KIND;
 
   return (
     <div className="p-5 bg-gray-50 border-b border-gray-100 space-y-4" data-testid="shelf-form">
@@ -92,14 +95,14 @@ export default function HomeBlockForm({ channel, draft, onChange, nodes, problem
         {fields.includes('title') && (
           <label className={`block ${fields.includes('subtitle') && !isPromo ? '' : 'md:col-span-2'}`}>
             <span className="block text-sm font-semibold text-gray-700 mb-1.5">{isPromo ? 'العنوان' : 'العنوان (اختياري)'}</span>
-            <input value={draft.title} onChange={(e) => set({ title: e.target.value })} className="input-field" maxLength={isPromo ? 120 : 80} placeholder={titleHint} data-testid="shelf-title" />
+            <input value={draft.title} onChange={(e) => set({ title: e.target.value })} className="input-field" maxLength={isPromo ? 120 : isTile ? MAX_TILE_TITLE : 80} placeholder={titleHint} data-testid="shelf-title" />
           </label>
         )}
         {fields.includes('subtitle') && !isPromo && (
           <label className="block">
             <span className="block text-sm font-semibold text-gray-700 mb-1.5">السطر تحت العنوان (اختياري)</span>
-            <input value={draft.subtitle} onChange={(e) => set({ subtitle: e.target.value })} className="input-field" maxLength={120}
-              placeholder={defaults?.subtitle ?? (draft.kind === FILTER_SHELF_KIND ? FILTER_SOURCES[draft.source].subtitle : 'لو فاضي بنكتب سطر جاهز')} data-testid="shelf-subtitle" />
+            <input value={draft.subtitle} onChange={(e) => set({ subtitle: e.target.value })} className="input-field" maxLength={isTile ? MAX_TILE_SUBTITLE : 120}
+              placeholder={defaults?.subtitle ?? (draft.kind === FILTER_SHELF_KIND ? FILTER_SOURCES[draft.source].subtitle : isTile ? TILE_DEFAULT_SUBTITLE : 'لو فاضي بنكتب سطر جاهز')} data-testid="shelf-subtitle" />
           </label>
         )}
         {fields.includes('limit') && (
@@ -144,6 +147,8 @@ export default function HomeBlockForm({ channel, draft, onChange, nodes, problem
           </div>
         </div>
       )}
+
+      {isTile && <TileFields tile={draft.tile} onChange={(tile) => set({ tile })} />}
 
       <LookFields channel={channel} draft={draft} onChange={(look) => set({ look })} />
 
@@ -326,6 +331,139 @@ function LookFields({ channel, draft, onChange }: { channel: HomeChannel; draft:
           )}
         </div>
       )}
+    </fieldset>
+  );
+}
+
+
+// ─── The e-library tile: shape, colours, font, alignment, icon and destination ──────────────────────────────────────
+
+/** A row of buttons to pick one value (the chosen one is pressed). */
+function Choice<T extends string>({ label, value, options, onChange, testId }: { label: string; value: T; options: Record<T, string>; onChange: (v: T) => void; testId: string }) {
+  return (
+    <div data-testid={testId}>
+      <span className="block text-xs font-semibold text-gray-600 mb-1">{label}</span>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
+        {(Object.keys(options) as T[]).map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={value === k}
+            onClick={() => onChange(k)}
+            data-value={k}
+            className={`px-3 py-1.5 rounded-lg border text-sm transition-colors ${value === k ? 'border-blue-500 bg-blue-50 text-blue-700 font-bold' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}
+          >
+            {options[k]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A colour: the house colours as swatches, or any colour by its code (#rrggbb) or the colour picker. `none` adds «بدون». */
+function ColorChoice({ label, value, onChange, none, testId }: { label: string; value: string | null; onChange: (v: string | null) => void; none?: boolean; testId: string }) {
+  const custom = value !== null && !(value in TILE_COLORS);
+  const [text, setText] = useState(custom ? value ?? '' : '');
+  // a half-typed code is kept in the box; the tile only takes it once it is a whole colour
+  const typed = (raw: string) => {
+    setText(raw);
+    const v = raw.trim().startsWith('#') ? raw.trim() : `#${raw.trim()}`;
+    if (isTileColor(v) && v.length === 7) onChange(v.toLowerCase());
+  };
+  return (
+    <div data-testid={testId}>
+      <span className="block text-xs font-semibold text-gray-600 mb-1">{label}</span>
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
+        {none && (
+          <button type="button" aria-pressed={value === null} onClick={() => onChange(null)} data-value="none"
+            className={`px-2.5 h-8 rounded-lg border text-xs ${value === null ? 'border-blue-500 bg-blue-50 text-blue-700 font-bold' : 'border-gray-200 bg-white text-gray-600'}`}>بدون</button>
+        )}
+        {Object.entries(TILE_COLORS).map(([key, c]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={value === key}
+            aria-label={c.label}
+            title={c.label}
+            data-value={key}
+            onClick={() => onChange(key)}
+            className={`w-8 h-8 rounded-full border-2 ${value === key ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-300'} ${c.hex ? '' : 'overflow-hidden'}`}
+            style={c.hex ? { background: c.hex } : { background: 'linear-gradient(135deg, #ffffff 50%, #0b1b30 50%)' }}
+          />
+        ))}
+        <label className="flex items-center gap-1.5 mr-2">
+          <input
+            type="color"
+            aria-label={`${label}: اختار لون`}
+            value={custom && value ? value : '#054180'}
+            onChange={(e) => { setText(e.target.value); onChange(e.target.value.toLowerCase()); }}
+            className="w-8 h-8 p-0 border border-gray-300 rounded-lg cursor-pointer bg-white"
+          />
+          <input
+            value={text}
+            onChange={(e) => typed(e.target.value)}
+            placeholder="#054180"
+            maxLength={7}
+            dir="ltr"
+            aria-label={`${label}: كود اللون`}
+            className="input-field w-28 py-1 h-auto text-sm"
+            data-testid={`${testId}-hex`}
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
+function TileFields({ tile, onChange }: { tile: TileSettings; onChange: (next: TileSettings) => void }) {
+  const set = (patch: Partial<TileSettings>) => onChange({ ...tile, ...patch });
+  const contrast = tileContrast(tile.fg, tile.bg);
+  const hasIcon = tile.icon !== 'none';
+  return (
+    <fieldset className="rounded-xl border border-gray-200 bg-white p-4 space-y-4" data-testid="tile-fields">
+      <legend className="px-2 text-sm font-bold text-gray-700">شكل المربع</legend>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Choice<TileShape> label="الشكل" value={tile.shape} options={TILE_SHAPES} onChange={(shape) => set({ shape })} testId="tile-shape" />
+        <Choice<TileSize> label="الحجم" value={tile.size} options={TILE_SIZES} onChange={(size) => set({ size })} testId="tile-size" />
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <ColorChoice label="لون الخلفية" value={tile.bg} onChange={(v) => set({ bg: v ?? DEFAULT_TILE.bg })} testId="tile-bg" />
+        <ColorChoice label="لون الكلام والأيقونة" value={tile.fg} onChange={(v) => set({ fg: v ?? DEFAULT_TILE.fg })} testId="tile-fg" />
+        <ColorChoice label="لون الإطار" value={tile.border} onChange={(v) => set({ border: v })} none testId="tile-border" />
+      </div>
+      {contrast !== null && contrast < 3 && (
+        <p className="text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2" data-testid="tile-contrast-warning">
+          الكلام هيبان بالعافية على الخلفية دي (التباين {contrast} من 21). جرّب لون أغمق أو أفتح.
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Choice<TileFont> label="الخط (من هوية الدار)" value={tile.font} options={TILE_FONTS} onChange={(font) => set({ font })} testId="tile-font" />
+        <Choice<TileWeight> label="سُمك الخط" value={tile.weight} options={TILE_WEIGHTS} onChange={(weight) => set({ weight })} testId="tile-weight" />
+        <Choice<TileAlign> label="محاذاة الكلام" value={tile.align} options={TILE_ALIGNS} onChange={(align) => set({ align })} testId="tile-align" />
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Choice<TileIconKind> label="الأيقونة" value={tile.icon} options={TILE_ICONS} onChange={(icon) => set({ icon })} testId="tile-icon" />
+        {hasIcon && <Choice<TileIconSide> label="مكان الأيقونة" value={tile.iconSide} options={TILE_ICON_SIDES} onChange={(iconSide) => set({ iconSide })} testId="tile-icon-side" />}
+      </div>
+      {tile.icon === 'image' && (
+        <div className="max-w-xs" data-testid="tile-icon-image">
+          <ImageSlot label="صورة الأيقونة (لوجو أو أي صورة مربعة)" value={tile.iconImageUrl} onChange={(iconImageUrl) => set({ iconImageUrl })} upload={uploadHomeBlockImage} />
+        </div>
+      )}
+
+      <div data-testid="tile-link">
+        <span className="block text-xs font-semibold text-gray-600 mb-1">بيفتح إيه لما العميل يدوس عليه؟ (سيبه فاضي = كل الكتب الإلكترونية)</span>
+        <LinkPicker value={tile.linkUrl} onChange={(linkUrl) => set({ linkUrl })} />
+      </div>
+
+      <button type="button" onClick={() => onChange({ ...DEFAULT_TILE })} className="text-xs font-semibold text-blue-600 hover:underline" data-testid="tile-reset">
+        رجّع الشكل الأساسي
+      </button>
     </fieldset>
   );
 }

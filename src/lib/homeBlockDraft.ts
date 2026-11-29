@@ -1,9 +1,9 @@
 // The form for adding or editing a block of the home page, as plain data: what is typed (strings, lists) turned into a
 // block (and back), with the checks that stop a bad one being saved. Pure, so it is tested without a screen.
 import {
-  BOOK_SHELF_KIND, DEFAULT_LOOK, FILTER_SHELF_KIND, PROMO_KIND, blockDefaults, blockProblem, bookShelfIds, configFor, filterSourceOf, lookFieldsFor, lookOf,
-  normalizeLook, promoOf, withLook,
-  type BlockKind, type BlockLook, type Devices, type FilterSource, type HomeBlock, type HomeBlockKey, type HomeChannel, type PromoTone,
+  BOOK_SHELF_KIND, DEFAULT_LOOK, DEFAULT_TILE, FILTER_SHELF_KIND, LIBRARY_TILE_KIND, PROMO_KIND, blockDefaults, blockProblem, bookShelfIds, configFor, filterSourceOf,
+  isTileColor, lookFieldsFor, lookOf, normalizeLook, promoOf, tileOf, withLook,
+  type BlockKind, type BlockLook, type Devices, type FilterSource, type HomeBlock, type HomeBlockKey, type HomeChannel, type PromoTone, type TileSettings,
 } from '@/lib/homeBlocks';
 import { SHELF_KIND, parseShelfLimit, shelfKeyFor } from '@/lib/homeShelves';
 
@@ -29,6 +29,8 @@ export interface BlockDraft {
   tone: PromoTone;
   /** the block's look (layout, band, divider, link) */
   look: BlockLook;
+  /** the e-library tile's settings (only a tile uses them) */
+  tile: TileSettings;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -54,6 +56,7 @@ export function newDraft(kind: Exclude<BlockKind, 'standard'>): BlockDraft {
   return {
     key: null, kind, std: null, nodeId: '', title: '', subtitle: '', limit: '', startsAt: '', endsAt: '', countries: [], devices: 'all',
     productIds: [], source: 'newest', imageUrl: null, linkUrl: null, buttonLabel: '', tone: 'light', look: DEFAULT_LOOK,
+    tile: DEFAULT_TILE,
   };
 }
 
@@ -65,13 +68,14 @@ export function draftFromBlock(block: HomeBlock): BlockDraft {
     startsAt: toLocalInput(block.window.startsAt), endsAt: toLocalInput(block.window.endsAt), countries: block.window.countries ?? [], devices: block.window.devices,
     productIds: bookShelfIds(block.config), source: filterSourceOf(block.config),
     imageUrl: promo.imageUrl, linkUrl: promo.linkUrl, buttonLabel: promo.buttonLabel ?? '', tone: promo.tone, look: lookOf(block.config),
+    tile: tileOf(block.config),
   };
 }
 
 /** Which of the three texts a form shows for a block: a standard block says so itself, the owner's kinds have their own set. */
 export function fieldsFor(draft: Pick<BlockDraft, 'kind' | 'std'>, channel: HomeChannel): ('title' | 'subtitle' | 'limit')[] {
   if (draft.std) return blockDefaults(draft.std, channel).editable;
-  if (draft.kind === PROMO_KIND) return ['title', 'subtitle'];
+  if (draft.kind === PROMO_KIND || draft.kind === LIBRARY_TILE_KIND) return ['title', 'subtitle'];
   return ['title', 'subtitle', 'limit'];
 }
 
@@ -90,7 +94,13 @@ export function blockFromDraft(draft: BlockDraft, base: HomeBlock | null, channe
   const picked = draft.kind === BOOK_SHELF_KIND ? bookShelfIds({ product_ids: draft.productIds }) : [];
   if (draft.kind === BOOK_SHELF_KIND && draft.productIds.length > 0 && picked.length === 0) return { ok: false, problem: 'الكتب المختارة مش مقروءة، اختارها تاني.' };
 
-  const isCustom = draft.kind === BOOK_SHELF_KIND || draft.kind === FILTER_SHELF_KIND || draft.kind === PROMO_KIND;
+  const isCustom = draft.kind === BOOK_SHELF_KIND || draft.kind === FILTER_SHELF_KIND || draft.kind === PROMO_KIND || draft.kind === LIBRARY_TILE_KIND;
+  if (draft.kind === LIBRARY_TILE_KIND) {
+    for (const [name, value] of [['الخلفية', draft.tile.bg], ['لون الكلام', draft.tile.fg], ['لون الإطار', draft.tile.border]] as const) {
+      if (value && !isTileColor(value)) return { ok: false, problem: `${name}: اللون لازم يبقى من ألوان الدار أو كود زي #054180.` };
+    }
+    if (draft.tile.linkUrl && !(draft.tile.linkUrl.startsWith('/') && !draft.tile.linkUrl.startsWith('//'))) return { ok: false, problem: 'وجهة المربع لازم تكون صفحة جوه التطبيق (تبدأ بـ / ).' };
+  }
   const look = normalizeLook(draft.look, lookFieldsFor({ std: draft.std, kind: draft.kind }, channel));
   if (look.linkLabel && look.linkLabel.length > 24) return { ok: false, problem: 'كلمة الرابط أطول من 24 حرف.' };
   if (look.linkUrl && !(look.linkUrl.startsWith('/') && !look.linkUrl.startsWith('//'))) return { ok: false, problem: 'وجهة الرابط لازم تكون صفحة جوه التطبيق (تبدأ بـ / ).' };
@@ -100,6 +110,7 @@ export function blockFromDraft(draft: BlockDraft, base: HomeBlock | null, channe
           productIds: picked,
           source: draft.source,
           promo: { imageUrl: draft.imageUrl, linkUrl: draft.linkUrl, buttonLabel: draft.buttonLabel, tone: draft.tone },
+          tile: draft.tile,
         })
       : base?.config ?? {},
     look,

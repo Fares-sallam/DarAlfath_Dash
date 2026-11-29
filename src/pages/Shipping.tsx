@@ -26,6 +26,7 @@ import {
   Scale,
   Check,
   Star,
+  ChevronDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
@@ -33,7 +34,8 @@ import { useCountry } from '@/contexts/CountryContext';
 import { useStoreSettings, useUpsertStoreSettings } from '@/hooks/useSettings';
 import ShippingOffersSection from '@/components/shipping/ShippingOffersSection';
 import ShippingTiersPanel from '@/components/shipping/ShippingTiersPanel';
-import { coverageIssues, fromLabel } from '@/lib/shippingTiers';
+import { coverageIssues, rangeLabel } from '@/lib/shippingTiers';
+import { groupRatesByGovernorate, priceRangeLabel } from '@/lib/shippingGroups';
 import {
   useShippingStats,
   useShipmentDetail,
@@ -986,6 +988,19 @@ function ShippingRatesSection() {
   const [editingRate, setEditingRate] = useState<ShippingRate | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ShippingRate | null>(null);
   const [govFilter, setGovFilter] = useState('');
+  // Governorates whose weight tiers are opened under their row (the list shows one row per governorate).
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const toggleGov = (gov: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(gov)) next.delete(gov);
+      else next.add(gov);
+      return next;
+    });
+  // Picking a governorate in the filter (or from the warning list) opens it.
+  useEffect(() => {
+    if (govFilter) setExpanded((prev) => new Set(prev).add(govFilter));
+  }, [govFilter]);
 
   const emptyRateForm = {
     governorate: EGYPT_GOVERNORATES[0],
@@ -1003,6 +1018,7 @@ function ShippingRatesSection() {
   };
 
   const openEdit = (rate: ShippingRate) => {
+    setExpanded((prev) => new Set(prev).add(rate.governorate));
     setForm({
       governorate: rate.governorate,
       weight_from_kg: String(rate.weight_from_kg),
@@ -1058,6 +1074,7 @@ function ShippingRatesSection() {
   const selectedCompanyName = companies.find((c) => c.id === selectedCompanyId)?.company_name ?? '';
   const issues = useMemo(() => coverageIssues(rates, EGYPT_GOVERNORATES), [rates]);
   const shownRates = govFilter ? rates.filter((r) => r.governorate === govFilter) : rates;
+  const groups = useMemo(() => groupRatesByGovernorate(shownRates), [shownRates]);
 
   // Shared by the add-new panel above the table and the inline edit row
   // inside it — identical fields, so it lives in one place.
@@ -1246,75 +1263,149 @@ function ShippingRatesSection() {
           <p className="text-sm">لا توجد أسعار مضافة لهذه الشركة بعد</p>
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-gray-100 text-gray-500 text-xs">
-                <th className="text-right py-2 px-2">المحافظة</th>
-                <th className="text-right py-2 px-2">من (كجم)</th>
-                <th className="text-right py-2 px-2">إلى (كجم)</th>
-                <th className="text-right py-2 px-2">السعر</th>
-                <th className="text-right py-2 px-2">الحالة</th>
-                <th className="text-right py-2 px-2">إجراءات</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shownRates.map((rate) => {
-                const isEditingThis = editingRate?.id === rate.id;
-                return (
-                  <Fragment key={rate.id}>
-                    <tr className={`border-b border-gray-50 ${isEditingThis ? 'bg-blue-50/50' : 'hover:bg-gray-50/50'}`}>
-                      <td className="py-2 px-2 font-semibold text-gray-700">{rate.governorate}</td>
-                      <td className="py-2 px-2 text-gray-500">{fromLabel(rate.weight_from_kg)}</td>
-                      <td className="py-2 px-2 text-gray-500">{rate.weight_to_kg ?? '∞'}</td>
-                      <td className="py-2 px-2 font-bold text-gray-800">{rate.price} ج.م</td>
-                      <td className="py-2 px-2">
-                        {rate.is_active ? (
-                          <span className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-green-50 text-green-700">نشط</span>
-                        ) : (
-                          <span className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-gray-100 text-gray-500">معطل</span>
-                        )}
-                      </td>
-                      <td className="py-2 px-2">
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            onClick={() => (isEditingThis ? closeForm() : openEdit(rate))}
-                            className={`p-1.5 rounded-lg text-blue-600 ${isEditingThis ? 'bg-blue-100' : 'hover:bg-blue-50'}`}
-                            title={isEditingThis ? 'إغلاق التعديل' : 'تعديل'}
-                          >
-                            <Edit size={13} />
-                          </button>
-                          <button onClick={() => setDeleteTarget(rate)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500" title="حذف">
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
+        <div>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <p className="text-xs text-gray-500">
+              {groups.length} محافظة. اضغط على المحافظة (أو السهم) تشوف سعر كل وزن.
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setExpanded(new Set(groups.map((g) => g.governorate)))}
+                className="text-xs font-semibold text-blue-600 hover:underline"
+              >
+                فتح الكل
+              </button>
+              <span className="text-gray-300">|</span>
+              <button
+                type="button"
+                onClick={() => setExpanded(new Set())}
+                className="text-xs font-semibold text-blue-600 hover:underline"
+              >
+                قفل الكل
+              </button>
+            </div>
+          </div>
 
-                    {/* Edit form expands directly under the row being edited —
-                        no scrolling back up to a form at the top. */}
-                    {isEditingThis && (
-                      <tr className="border-b border-gray-100">
-                        <td colSpan={6} className="p-0">
-                          <div className="bg-blue-50/40 border-y border-blue-100 p-5" dir="rtl">
-                            <div className="flex items-center justify-between mb-5">
-                              <h3 className="font-bold text-gray-800">
-                                تعديل سعر {rate.governorate} — {selectedCompanyName}
-                              </h3>
-                              <button onClick={closeForm} className="p-1.5 rounded-xl hover:bg-white text-gray-400">
-                                <X size={18} />
-                              </button>
-                            </div>
-                            {rateFormFields}
-                          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm" data-testid="rates-by-governorate">
+              <thead>
+                <tr className="border-b border-gray-100 text-gray-500 text-xs">
+                  <th className="text-right py-2 px-2">المحافظة</th>
+                  <th className="text-right py-2 px-2">الأسعار (من الأقل للأعلى)</th>
+                  <th className="text-right py-2 px-2">الشرائح</th>
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map((group) => {
+                  const open = expanded.has(group.governorate);
+                  return (
+                    <Fragment key={group.governorate}>
+                      <tr
+                        className={`border-b border-gray-50 cursor-pointer ${open ? 'bg-blue-50/40' : 'hover:bg-gray-50/50'}`}
+                        onClick={() => toggleGov(group.governorate)}
+                        data-testid={`gov-row-${group.governorate}`}
+                      >
+                        <td className="py-2.5 px-2 font-semibold text-gray-700">
+                          <button
+                            type="button"
+                            aria-expanded={open}
+                            aria-label={`${open ? 'قفل' : 'فتح'} أسعار ${group.governorate}`}
+                            onClick={(e) => { e.stopPropagation(); toggleGov(group.governorate); }}
+                            className="inline-flex items-center gap-2 text-right"
+                          >
+                            <ChevronDown size={16} className={`text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+                            {group.governorate}
+                          </button>
+                        </td>
+                        <td className="py-2.5 px-2 font-bold text-gray-800">{priceRangeLabel(group.min, group.max)}</td>
+                        <td className="py-2.5 px-2 text-gray-500">
+                          {group.tiers.length} {group.tiers.length === 1 ? 'شريحة' : 'شرائح'}
+                          {group.activeCount < group.tiers.length && (
+                            <span className="mr-2 text-xs font-semibold px-2 py-0.5 rounded-lg bg-gray-100 text-gray-500">
+                              {group.tiers.length - group.activeCount} معطلة
+                            </span>
+                          )}
                         </td>
                       </tr>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
+
+                      {open && (
+                        <tr className="border-b border-gray-100">
+                          <td colSpan={3} className="p-0">
+                            <div className="bg-gray-50/60 px-4 py-3" dir="rtl">
+                              <table className="w-full text-sm bg-white rounded-xl overflow-hidden">
+                                <thead>
+                                  <tr className="text-gray-500 text-xs border-b border-gray-100">
+                                    <th className="text-right py-2 px-3">الوزن</th>
+                                    <th className="text-right py-2 px-3">السعر</th>
+                                    <th className="text-right py-2 px-3">الحالة</th>
+                                    <th className="text-right py-2 px-3">إجراءات</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {group.tiers.map((rate) => {
+                                    const isEditingThis = editingRate?.id === rate.id;
+                                    return (
+                                      <Fragment key={rate.id}>
+                                        <tr className={`border-b border-gray-50 last:border-0 ${isEditingThis ? 'bg-blue-50/50' : 'hover:bg-gray-50/50'}`}>
+                                          <td className="py-2 px-3 text-gray-700">{rangeLabel(rate.weight_from_kg, rate.weight_to_kg)}</td>
+                                          <td className="py-2 px-3 font-bold text-gray-800">{rate.price} ج.م</td>
+                                          <td className="py-2 px-3">
+                                            {rate.is_active ? (
+                                              <span className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-green-50 text-green-700">نشط</span>
+                                            ) : (
+                                              <span className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-gray-100 text-gray-500">معطل</span>
+                                            )}
+                                          </td>
+                                          <td className="py-2 px-3">
+                                            <div className="flex items-center gap-1.5">
+                                              <button
+                                                onClick={() => (isEditingThis ? closeForm() : openEdit(rate))}
+                                                className={`p-1.5 rounded-lg text-blue-600 ${isEditingThis ? 'bg-blue-100' : 'hover:bg-blue-50'}`}
+                                                title={isEditingThis ? 'إغلاق التعديل' : 'تعديل'}
+                                              >
+                                                <Edit size={13} />
+                                              </button>
+                                              <button onClick={() => setDeleteTarget(rate)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500" title="حذف">
+                                                <Trash2 size={13} />
+                                              </button>
+                                            </div>
+                                          </td>
+                                        </tr>
+
+                                        {/* Edit form expands directly under the tier being edited. */}
+                                        {isEditingThis && (
+                                          <tr className="border-b border-gray-100">
+                                            <td colSpan={4} className="p-0">
+                                              <div className="bg-blue-50/40 border-y border-blue-100 p-5" dir="rtl">
+                                                <div className="flex items-center justify-between mb-5">
+                                                  <h3 className="font-bold text-gray-800">
+                                                    تعديل سعر {rate.governorate} — {selectedCompanyName}
+                                                  </h3>
+                                                  <button onClick={closeForm} className="p-1.5 rounded-xl hover:bg-white text-gray-400">
+                                                    <X size={18} />
+                                                  </button>
+                                                </div>
+                                                {rateFormFields}
+                                              </div>
+                                            </td>
+                                          </tr>
+                                        )}
+                                      </Fragment>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

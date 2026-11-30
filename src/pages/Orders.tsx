@@ -289,9 +289,21 @@ function OrderDetailModal({ orderId, onClose }: DetailModalProps) {
                         )}
                       </div>
 
-                      <span className="text-sm font-bold text-gray-800 flex-shrink-0">
-                        {subtotal.toLocaleString()} {currency}
-                      </span>
+                      <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                        <span className="text-sm font-bold text-gray-800">
+                          {subtotal.toLocaleString()} {currency}
+                        </span>
+                        {/* The quantity under the price, the same size as the price: the small «الكمية: …» line in the details is easy to miss when packing. More than one is highlighted. */}
+                        <span
+                          className={`inline-flex items-baseline gap-1.5 rounded-lg px-2 py-0.5 ${item.quantity > 1 ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-600'}`}
+                          data-testid="order-item-quantity"
+                          data-quantity={item.quantity}
+                          aria-label={`الكمية ${item.quantity}`}
+                        >
+                          <span className="text-xs font-semibold">الكمية</span>
+                          <span className="text-sm font-bold leading-none">{item.quantity.toLocaleString()}</span>
+                        </span>
+                      </div>
                     </div>
                   );
                 })}

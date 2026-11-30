@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useCountry } from '@/contexts/CountryContext';
+import { summarizeEbookOrders, type EbookOrderStats } from '@/lib/ebookOrders';
 import { ACTIVITY_VIEW, ACTIVITY_VIEW_COLUMNS, withActorProfile, type ActivityKind, type ActivityViewRow } from '@/lib/activityKind';
 
 /* ────────────────────────────────────────────── */
@@ -410,6 +411,47 @@ export function useDashboardKpi() {
         currencySymbol: selectedCountry?.currency_symbol ?? 'ج.م',
         countryName: selectedCountry?.name ?? null,
       };
+    },
+  });
+}
+
+/* ────────────────────────────────────────────── */
+/* E-book orders counter */
+/* ────────────────────────────────────────────── */
+
+/**
+ * The home's own counter for e-book orders (an order with at least one digital line): this month and all time, for the selected
+ * country. Orders with no country (an App Store / Google Play purchase made in the app) are counted in every country, like the
+ * rest of the home's figures do.
+ */
+export function useEbookOrderStats() {
+  const { selectedCountry } = useCountry();
+
+  return useQuery({
+    queryKey: ['dashboard', 'ebook-orders', selectedCountry?.id ?? 'all'],
+    staleTime: 2 * 60_000,
+    queryFn: async (): Promise<EbookOrderStats> => {
+      const { data, error } = await supabase
+        .from('orders')
+        .select('id, country_id, total_price, status, created_at, shipping_address, order_items!inner(is_digital)')
+        .eq('order_items.is_digital', true);
+      if (error) throw error;
+
+      const rows = ((data ?? []) as unknown as (OrderLite & { order_items: { is_digital: boolean }[] })[]).filter((o) =>
+        orderMatchesCountry(
+          o,
+          selectedCountry
+            ? {
+                id: selectedCountry.id,
+                name: selectedCountry.name,
+                code: selectedCountry.code,
+                currency: selectedCountry.currency,
+                currency_symbol: selectedCountry.currency_symbol,
+              }
+            : null
+        )
+      );
+      return summarizeEbookOrders(rows);
     },
   });
 }

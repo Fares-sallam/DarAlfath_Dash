@@ -29,7 +29,7 @@ export async function buildOrdersReport(
   scope: ReportScope,
   opts: { predicate?: (o: ReportOrder) => boolean; filtersLabel?: string } = {}
 ): Promise<ReportDocument> {
-  const all = await fetchReportOrders(scope.period, countryRef(scope));
+  const all = await fetchReportOrders(scope.period, countryRef(scope), 'analytics');
   const orders = (opts.predicate ? all.filter(opts.predicate) : all).reverse();
   const real = orders.filter(isRealOrder);
 

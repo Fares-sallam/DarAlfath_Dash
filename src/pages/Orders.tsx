@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Layout from '@/components/layout/Layout';
 import ReportDownloadButton from '@/components/reports/ReportDownloadButton';
 import { WhatsAppButton } from '@/components/contact/ContactActions';
@@ -9,11 +10,12 @@ import { ORDERS_REPORT_GROUPS } from '@/lib/reports/reportColumns';
 import { buildOrdersReport } from '@/lib/reports/builders/orders';
 import { fmtDateOnlyIso } from '@/lib/reports/format';
 import type { ReportOrder } from '@/lib/reports/data';
+import { isEbookOrder, summarizeEbookOrders } from '@/lib/ebookOrders';
 import {
   Search, Eye, Printer, Truck, X,
   Package, MapPin, CreditCard, Calendar, ChevronDown, Loader2,
   AlertCircle, RefreshCw, BookOpen, Phone, Hash, Check,
-  ChevronUp, User, FileText, DollarSign, Scale
+  ChevronUp, User, FileText, DollarSign, Scale, Tablet
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
@@ -539,6 +541,9 @@ export default function Orders() {
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('الكل');
   const [filterPayStatus, setFilterPayStatus] = useState('الكل');
+  // The e-book counter doubles as a filter (like the counters of the customers and coupons pages); the home's e-book card opens it on.
+  const [searchParams] = useSearchParams();
+  const [onlyEbooks, setOnlyEbooks] = useState(() => searchParams.get('ebook') === '1');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
@@ -574,6 +579,7 @@ export default function Orders() {
   const { data: orders = [], isLoading, isError } = useOrders(filters);
 
   const filtered = orders.filter((o) => {
+    if (onlyEbooks && !isEbookOrder(o)) return false;
     if (!search) return true;
     const q = search.toLowerCase();
 
@@ -605,16 +611,22 @@ export default function Orders() {
 
   const currency = orders[0]?.countries?.currency_symbol ?? currencySymbol ?? 'ج.م';
 
+  // E-book orders among the loaded ones (any status, so the click shows exactly this many rows); the money leaves out cancelled/returned.
+  const ebookOrdersCount = orders.filter(isEbookOrder).length;
+  const ebookRevenue = summarizeEbookOrders(orders).revenueTotal;
+
   // The report takes its dates from its own period picker; these are the rest of the page's filters.
-  const ordersFiltersActive = filterStatus !== 'الكل' || filterPayStatus !== 'الكل' || !!search;
+  const ordersFiltersActive = filterStatus !== 'الكل' || filterPayStatus !== 'الكل' || !!search || onlyEbooks;
   const ordersFiltersLabel = [
     filterStatus !== 'الكل' && `الحالة: ${filterStatus}`,
     filterPayStatus !== 'الكل' && `الدفع: ${filterPayStatus}`,
+    onlyEbooks && 'كتب إلكترونية فقط',
     search && `بحث: ${search}`,
   ].filter(Boolean).join(' · ');
   const matchesOrderFilters = (o: ReportOrder) => {
     if (filterStatus !== 'الكل' && o.status !== filterStatus) return false;
     if (filterPayStatus !== 'الكل' && o.payment_status !== filterPayStatus) return false;
+    if (onlyEbooks && !isEbookOrder(o)) return false;
     if (!search) return true;
     const q = search.toLowerCase();
     return (
@@ -706,7 +718,7 @@ export default function Orders() {
           })}
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
           {[
             { label: 'إجمالي الطلبات', value: isLoading ? '—' : filtered.length.toLocaleString(), color: 'text-blue-700', bg: 'bg-blue-50' },
             { label: 'تم التوصيل', value: isLoading ? '—' : delivered.toLocaleString(), color: 'text-green-700', bg: 'bg-green-50' },
@@ -722,6 +734,30 @@ export default function Orders() {
               <p className="text-xs text-gray-500 mt-1">{s.label}</p>
             </div>
           ))}
+
+          <button
+            type="button"
+            aria-pressed={onlyEbooks}
+            onClick={() => setOnlyEbooks((on) => !on)}
+            data-testid="ebook-orders-card"
+            className={`col-span-2 md:col-span-1 bg-teal-50 rounded-2xl p-4 text-center transition-all hover:shadow-md ${onlyEbooks ? 'ring-2 ring-teal-400' : ''}`}
+          >
+            {isLoading ? (
+              <div className="h-7 bg-white/50 rounded-lg animate-pulse mx-auto w-16 mb-1" />
+            ) : (
+              <p className="text-xl font-bold text-teal-700" data-testid="ebook-orders-count" data-value={ebookOrdersCount}>
+                {ebookOrdersCount.toLocaleString()}
+              </p>
+            )}
+            <p className="text-xs text-gray-500 mt-1 flex items-center justify-center gap-1">
+              <Tablet size={12} className="text-teal-600" /> طلبات الكتب الإلكترونية
+            </p>
+            {!isLoading && ebookOrdersCount > 0 && (
+              <p className="text-[11px] text-teal-700/80 mt-0.5" data-testid="ebook-orders-revenue">
+                {ebookRevenue.toLocaleString()} {currency}
+              </p>
+            )}
+          </button>
         </div>
 
         <div className="bg-white rounded-2xl p-4 shadow-sm mb-4">
@@ -878,6 +914,15 @@ export default function Orders() {
                         >
                           <td className="px-4 py-3">
                             <span className="text-sm font-bold text-blue-700 font-mono">{order.id}</span>
+                            {isEbookOrder(order) && (
+                              <span
+                                className="ms-2 text-[10px] font-bold px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 align-middle"
+                                data-testid="ebook-chip"
+                                title={order.notes?.startsWith('شراء عبر') ? order.notes : 'يحتوي على كتاب إلكتروني'}
+                              >
+                                إلكتروني
+                              </span>
+                            )}
                           </td>
 
                           <td className="px-4 py-3">

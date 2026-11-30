@@ -20,7 +20,7 @@ export async function buildCustomersReport(
     const idByEmail = new Map<string, string>();
     for (const c of opts.customers) if (!c.isGuest && c.email) idByEmail.set(norm(c.email), c.id);
 
-    const orders = await fetchReportOrders(period, countryRef(scope));
+    const orders = await fetchReportOrders(period, countryRef(scope), 'analytics');
     for (const o of orders) {
       if (!isRealOrder(o)) continue;
       const email = norm(o.shipping_address?.email);

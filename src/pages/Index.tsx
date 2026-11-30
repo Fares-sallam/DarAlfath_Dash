@@ -23,6 +23,7 @@ import {
   RefreshCw,
   Globe2,
   ShieldCheck,
+  Tablet,
 } from 'lucide-react';
 import {
   useBookStats,
@@ -30,6 +31,7 @@ import {
   useRecentAuditLogs,
   useRecentOrders,
   useDashboardKpi,
+  useEbookOrderStats,
 } from '@/hooks/useDashboard';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -93,6 +95,7 @@ function KpiCards() {
   const { currencySymbol } = useCountry();
   const { data: kpi, isLoading } = useDashboardKpi();
   const { data: books, isLoading: booksLoading } = useBookStats();
+  const { data: ebooks, isLoading: ebooksLoading } = useEbookOrderStats();
 
   const activeCurrencySymbol = kpi?.currencySymbol ?? currencySymbol;
 
@@ -133,17 +136,29 @@ function KpiCards() {
       route: '/books',
       hoverRing: 'hover:ring-amber-300',
     },
+    {
+      key: 'ebook-orders',
+      label: 'طلبات الكتب الإلكترونية هذا الشهر',
+      value: ebooks ? ebooks.thisMonth.toLocaleString() : '—',
+      icon: <Tablet size={20} className="text-teal-700" />,
+      bg: 'bg-teal-50',
+      sub: ebooks ? `الإجمالي ${ebooks.total.toLocaleString()} طلب` : '',
+      route: '/orders?ebook=1',
+      hoverRing: 'hover:ring-teal-300',
+      loading: ebooksLoading,
+    },
   ];
 
   const loading = isLoading || booksLoading;
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
       {cards.map((c, i) => (
         <button
           key={i}
           onClick={() => navigate(c.route)}
-          className={`bg-white rounded-2xl p-5 shadow-sm text-right w-full transition-all hover:shadow-md hover:ring-2 ${c.hoverRing} group cursor-pointer`}
+          data-testid={c.key ? `kpi-${c.key}` : undefined}
+          className={`bg-white rounded-2xl p-5 shadow-sm text-right w-full transition-all hover:shadow-md hover:ring-2 ${c.hoverRing} group cursor-pointer ${c.key ? 'col-span-2 lg:col-span-1' : ''}`}
         >
           <div className="flex items-center justify-between mb-3">
             <div className={`w-10 h-10 ${c.bg} rounded-xl flex items-center justify-center transition-transform group-hover:scale-110`}>
@@ -152,10 +167,10 @@ function KpiCards() {
             <ArrowLeft size={14} className="text-gray-300 group-hover:text-gray-500 transition-colors" />
           </div>
 
-          {loading ? (
+          {(c.loading ?? loading) ? (
             <div className="h-8 bg-gray-100 rounded-lg animate-pulse w-28 mb-1" />
           ) : (
-            <p className="text-2xl font-black text-gray-800">{c.value}</p>
+            <p className="text-2xl font-black text-gray-800" data-value={c.key ? c.value : undefined}>{c.value}</p>
           )}
 
           <p className="text-sm text-gray-500 mt-0.5">{c.label}</p>

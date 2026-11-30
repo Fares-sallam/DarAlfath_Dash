@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { useCountry } from '@/contexts/CountryContext';
 import { notifyOrderStatusChange, getCurrentOrderStatus } from '@/lib/orderStatusEmail';
+import { countryScopeFilter } from '@/lib/ebookOrders';
 
 /* ── Types ── */
 export interface OrderItem {
@@ -90,6 +91,8 @@ export interface Order {
 export interface OrderItemSummary {
   id: string;
   quantity: number;
+  /** true for an e-book line: what marks an e-book order in the list */
+  is_digital?: boolean | null;
   products: { title: string } | null;
 }
 
@@ -167,12 +170,13 @@ export function useOrders(filters: OrderFilters = {}) {
           coupons(code),
           payment_methods(method_name, provider),
           shipping_companies(company_name, logo_url),
-          order_items(id, quantity, products(title))
+          order_items(id, quantity, is_digital, products(title))
         `)
         .order('created_at', { ascending: false });
 
+      // The country's orders AND the ones with no country (an in-app store purchase has none), see countryScopeFilter.
       if (selectedCountry?.id) {
-        query = query.eq('country_id', selectedCountry.id);
+        query = query.or(countryScopeFilter(selectedCountry.id));
       }
 
       if (filters.status && filters.status !== 'الكل') {
@@ -287,7 +291,7 @@ export function useOrderDetail(orderId: string | null) {
         .eq('id', orderId!);
 
       if (selectedCountry?.id) {
-        query = query.eq('country_id', selectedCountry.id);
+        query = query.or(countryScopeFilter(selectedCountry.id));
       }
 
       const { data, error } = await query.maybeSingle();

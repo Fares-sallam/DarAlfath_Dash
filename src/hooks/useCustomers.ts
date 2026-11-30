@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { useCountry } from '@/contexts/CountryContext';
+import { countryScopeFilter } from '@/lib/ebookOrders';
 
 /* ── Types ── */
 export interface CustomerOrder {
@@ -108,8 +109,9 @@ export function useCustomers() {
         .select('id, user_id, total_price, created_at, shipping_address, country_id')
         .not('status', 'in', '("ملغي","مرتجع")');
 
+      // The country's orders and the ones with no country (an in-app store purchase has none): a customer's purchases are all theirs.
       if (selectedCountry?.id) {
-        ordersQuery = ordersQuery.eq('country_id', selectedCountry.id);
+        ordersQuery = ordersQuery.or(countryScopeFilter(selectedCountry.id));
       }
 
       const { data: orderData, error: oErr } = await ordersQuery;
@@ -250,8 +252,8 @@ export function useCustomerOrders(
         order_items(quantity, products(title))
       `;
 
-      const applyCountry = <T extends { eq: (c: string, v: string) => T }>(q: T) =>
-        selectedCountry?.id ? q.eq('country_id', selectedCountry.id) : q;
+      const applyCountry = <T extends { or: (filters: string) => T }>(q: T) =>
+        selectedCountry?.id ? q.or(countryScopeFilter(selectedCountry.id)) : q;
 
       // استعلامان منفصلان بدل .or() — البريد يدخل في نص الفلتر وقد يحتوي
       // محارف تكسر صياغة PostgREST؛ الدمج هنا أأمن وأوضح.

@@ -513,6 +513,8 @@ export interface ReplaceShippingTiersInput {
   tiers: TierRow[];
   /** replace: the governorates' current tiers are swapped for these; append: added next to them (refused on overlap) */
   mode: 'replace' | 'append';
+  /** shown instead of the usual «تم حفظ N سعر…» (e.g. when one governorate is edited) */
+  successMessage?: string;
 }
 
 /** Sets a whole weight ladder for many governorates at once, in one transaction (see replace_shipping_rate_tiers). */
@@ -532,7 +534,7 @@ export function useReplaceShippingTiers() {
     },
     onSuccess: (res, input) => {
       qc.invalidateQueries({ queryKey: ['shipping-rates', input.shipping_company_id] });
-      toast.success(`تم حفظ ${res.inserted ?? 0} سعر لـ ${res.governorates ?? input.governorates.length} محافظة${res.deleted ? `، واتشال ${res.deleted} سعر قديم` : ''}`);
+      toast.success(input.successMessage ?? `تم حفظ ${res.inserted ?? 0} سعر لـ ${res.governorates ?? input.governorates.length} محافظة${res.deleted ? `، واتشال ${res.deleted} سعر قديم` : ''}`);
     },
     onError: (e: Error) => toast.error('فشل الحفظ: ' + e.message),
   });

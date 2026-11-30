@@ -33,6 +33,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCountry } from '@/contexts/CountryContext';
 import { useStoreSettings, useUpsertStoreSettings } from '@/hooks/useSettings';
 import ShippingOffersSection from '@/components/shipping/ShippingOffersSection';
+import GovernorateTiersEditor from '@/components/shipping/GovernorateTiersEditor';
 import ShippingTiersPanel from '@/components/shipping/ShippingTiersPanel';
 import { coverageIssues, rangeLabel } from '@/lib/shippingTiers';
 import { groupRatesByGovernorate, priceRangeLabel } from '@/lib/shippingGroups';
@@ -983,12 +984,15 @@ function ShippingRatesSection() {
   }, [storeSettings, settingsLoading, companies, selectedCompanyId]);
 
   const { data: rates = [], isLoading } = useShippingRates(selectedCompanyId || null);
+  useEffect(() => setEditingGov(null), [selectedCompanyId]);
   const upsertRate = useUpsertShippingRate();
   const deleteRate = useDeleteShippingRate();
 
   const [showForm, setShowForm] = useState(false);
   const [editingRate, setEditingRate] = useState<ShippingRate | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ShippingRate | null>(null);
+  // The governorate whose tiers are all being edited at once (from the button on its row).
+  const [editingGov, setEditingGov] = useState<string | null>(null);
   const [govFilter, setGovFilter] = useState('');
   // Governorates whose weight tiers are opened under their row (the list shows one row per governorate).
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -1016,10 +1020,12 @@ function ShippingRatesSection() {
   const openAdd = () => {
     setForm(emptyRateForm);
     setEditingRate(null);
+    setEditingGov(null);
     setShowForm(true);
   };
 
   const openEdit = (rate: ShippingRate) => {
+    setEditingGov(null);
     setExpanded((prev) => new Set(prev).add(rate.governorate));
     setForm({
       governorate: rate.governorate,
@@ -1070,6 +1076,11 @@ function ShippingRatesSection() {
   const closeForm = () => {
     setShowForm(false);
     setEditingRate(null);
+  };
+
+  const openGovEdit = (gov: string) => {
+    closeForm();
+    setEditingGov(gov);
   };
 
   const isDefaultCompany = !!selectedCompanyId && storeSettings?.default_shipping_company_id === selectedCompanyId;
@@ -1296,6 +1307,7 @@ function ShippingRatesSection() {
                   <th className="text-right py-2 px-2">المحافظة</th>
                   <th className="text-right py-2 px-2">الأسعار (من الأقل للأعلى)</th>
                   <th className="text-right py-2 px-2">الشرائح</th>
+                  <th className="text-right py-2 px-2">إجراءات</th>
                 </tr>
               </thead>
               <tbody>
@@ -1329,11 +1341,40 @@ function ShippingRatesSection() {
                             </span>
                           )}
                         </td>
+                        <td className="py-2.5 px-2">
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); if (editingGov === group.governorate) setEditingGov(null); else openGovEdit(group.governorate); }}
+                            disabled={group.activeCount < group.tiers.length}
+                            className={`p-1.5 rounded-lg text-blue-600 disabled:opacity-40 ${editingGov === group.governorate ? 'bg-blue-100' : 'hover:bg-blue-50'}`}
+                            title={group.activeCount < group.tiers.length ? 'فيه شرائح معطلة: عدّل كل شريحة لوحدها من جوه' : editingGov === group.governorate ? 'إغلاق التعديل' : 'تعديل كل الشرائح'}
+                            aria-label={`تعديل كل شرائح ${group.governorate}`}
+                            data-testid={`gov-edit-${group.governorate}`}
+                          >
+                            <Edit size={14} />
+                          </button>
+                        </td>
                       </tr>
+
+                      {editingGov === group.governorate && selectedCompanyId && (
+                        <tr className="border-b border-gray-100">
+                          <td colSpan={4} className="p-0">
+                            <GovernorateTiersEditor
+                              key={group.tiers.map((t) => `${t.id}:${t.weight_to_kg}:${t.price}`).join('|')}
+                              governorate={group.governorate}
+                              companyId={selectedCompanyId}
+                              companyName={selectedCompanyName}
+                              tiers={group.tiers}
+                              flatRate={Number(storeSettings?.default_shipping_cost) || 45}
+                              onClose={() => setEditingGov(null)}
+                            />
+                          </td>
+                        </tr>
+                      )}
 
                       {open && (
                         <tr className="border-b border-gray-100">
-                          <td colSpan={3} className="p-0">
+                          <td colSpan={4} className="p-0">
                             <div className="bg-gray-50/60 px-4 py-3" dir="rtl">
                               <table className="w-full text-sm bg-white rounded-xl overflow-hidden">
                                 <thead>

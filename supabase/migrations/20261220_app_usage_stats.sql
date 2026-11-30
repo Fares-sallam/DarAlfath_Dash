@@ -3,7 +3,7 @@
 -- Nothing in `profiles` says where a customer signed up, so this counts who has been SEEN in the app instead: a login session whose
 -- client is the app's own HTTP stack (Android: okhttp, iPhone: the app's name «daralfth»; the website's sessions come from a browser),
 -- or a phone registered for notifications (push_devices). Only customers (role = 'user') are counted; staff who try the app are
--- reported on their own so they never inflate the number.
+-- reported on their own (with their platforms) so they never inflate the number.
 --
 -- The count is a floor, not an exact figure: a session disappears when the customer signs out or it expires, and a customer who
 -- refused notifications and signed out leaves nothing behind. Exact numbers need the app itself to record its platform, in a later build.
@@ -51,6 +51,11 @@ BEGIN
     SELECT u.*, p.created_at AS joined_at
       FROM per_user u
       JOIN public.profiles p ON p.id = u.user_id AND p.role = 'user'
+  ),
+  staff AS (
+    SELECT u.*
+      FROM per_user u
+      JOIN public.profiles p ON p.id = u.user_id AND p.role <> 'user'
   )
   SELECT jsonb_build_object(
     'customers_total', (SELECT count(*) FROM public.profiles WHERE role = 'user'),
@@ -62,7 +67,9 @@ BEGIN
     'active_30d',      (SELECT count(*) FROM app_customers WHERE last_at >= now() - interval '30 days'),
     'new_30d',         (SELECT count(*) FROM app_customers WHERE joined_at >= now() - interval '30 days'),
     'notifications',   (SELECT count(*) FROM app_customers WHERE push),
-    'staff_in_app',    (SELECT count(*) FROM per_user u JOIN public.profiles p ON p.id = u.user_id AND p.role <> 'user'),
+    'staff_in_app',    (SELECT count(*) FROM staff),
+    'staff_android',   (SELECT count(*) FROM staff WHERE android),
+    'staff_ios',       (SELECT count(*) FROM staff WHERE ios),
     'generated_at',    now()
   ) INTO result;
 

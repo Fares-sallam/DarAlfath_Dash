@@ -19,6 +19,9 @@ export interface AppUsage {
   notifications: number;
   /** staff accounts that opened the app: reported apart so they never inflate the customers' number */
   staffInApp: number;
+  /** the staff accounts by platform (one account on both counts in each) */
+  staffAndroid: number;
+  staffIos: number;
   generatedAt: string | null;
 }
 
@@ -42,6 +45,8 @@ export function parseAppUsage(raw: unknown): AppUsage | null {
     new30d: count(r.new_30d),
     notifications: count(r.notifications),
     staffInApp: count(r.staff_in_app),
+    staffAndroid: count(r.staff_android),
+    staffIos: count(r.staff_ios),
     generatedAt: typeof r.generated_at === 'string' ? r.generated_at : null,
   };
 }

@@ -59,10 +59,19 @@ export default function AppUsageCard() {
         )}
       </div>
 
+      {usage && usage.staffInApp > 0 && (
+        <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600" data-testid="app-usage-staff" data-value={usage.staffInApp}>
+          <span className="font-semibold">فريق العمل على التطبيق ({usage.staffInApp.toLocaleString()}):</span>
+          <span data-testid="app-usage-staff-android" data-value={usage.staffAndroid}>{usage.staffAndroid.toLocaleString()} على أندرويد</span>
+          <span aria-hidden="true">·</span>
+          <span data-testid="app-usage-staff-ios" data-value={usage.staffIos}>{usage.staffIos.toLocaleString()} على آيفون</span>
+          <span className="text-gray-400">(مش محسوبين في عدد العملاء)</span>
+        </p>
+      )}
+
       {usage && (
-        <p className="text-[11px] text-gray-400 mt-3 leading-relaxed" data-testid="app-usage-note">
+        <p className="text-[11px] text-gray-400 mt-2 leading-relaxed" data-testid="app-usage-note">
           الرقم تقريبي (أقل من الحقيقي غالبًا): بيتحسب من تسجيلات الدخول من التطبيق وأجهزة الإشعارات، وعميل خرج ورفض الإشعارات مش بيظهر.
-          {usage.staffInApp > 0 && ` حسابات الموظفين (${usage.staffInApp.toLocaleString()}) مش محسوبة.`}
           {usage.both > 0 && ` ${usage.both.toLocaleString()} عميل بيستخدم الاتنين.`}
         </p>
       )}

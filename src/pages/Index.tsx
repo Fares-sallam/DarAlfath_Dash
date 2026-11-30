@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Layout from '@/components/layout/Layout';
 import ChartsSection from '@/components/features/ChartsSection';
+import AppUsageCard from '@/components/features/AppUsageCard';
 import {
   BookOpen,
   ShoppingCart,
@@ -582,6 +583,7 @@ export default function Index() {
         </div>
 
         <KpiCards />
+        <AppUsageCard />
         <ChartsSection />
 
         {canViewOrders && (

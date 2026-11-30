@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Layout from '@/components/layout/Layout';
 import ReportDownloadButton from '@/components/reports/ReportDownloadButton';
+import AppUsageCard from '@/components/features/AppUsageCard';
 import { CustomerInvoiceButton, PhoneActions, WhatsAppButton } from '@/components/contact/ContactActions';
 import { CUSTOMERS_REPORT_GROUPS } from '@/lib/reports/reportColumns';
 import { buildCustomersReport } from '@/lib/reports/builders/customers';
@@ -402,6 +403,7 @@ export default function Customers() {
             <button
               onClick={() => {
                 qc.invalidateQueries({ queryKey: ['customers'] });
+                qc.invalidateQueries({ queryKey: ['dashboard', 'app-usage'] });
                 toast.info('جارٍ التحديث...');
               }}
               className="p-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-500 transition-colors"
@@ -471,6 +473,8 @@ export default function Customers() {
             <p className="text-xs text-gray-500 mt-0.5">إجمالي المشتريات</p>
           </div>
         </div>
+
+        <AppUsageCard />
 
         <div className="bg-white rounded-2xl p-4 shadow-sm mb-4 flex flex-col md:flex-row gap-3">
           <div className="relative flex-1">

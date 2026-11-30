@@ -17,6 +17,10 @@ export interface AppUsage {
   new30d: number;
   /** app customers with a phone registered for notifications */
   notifications: number;
+  /** app customers the app has reported itself (opened while signed in): the exact part of the count, it grows as builds are adopted */
+  recorded: number;
+  /** customers whose account was created in the app (decided by the server when the app first reports them) */
+  registeredInApp: number;
   /** staff accounts that opened the app: reported apart so they never inflate the customers' number */
   staffInApp: number;
   /** the staff accounts by platform (one account on both counts in each) */
@@ -44,6 +48,8 @@ export function parseAppUsage(raw: unknown): AppUsage | null {
     active30d: count(r.active_30d),
     new30d: count(r.new_30d),
     notifications: count(r.notifications),
+    recorded: count(r.recorded),
+    registeredInApp: count(r.registered_in_app),
     staffInApp: count(r.staff_in_app),
     staffAndroid: count(r.staff_android),
     staffIos: count(r.staff_ios),

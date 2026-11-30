@@ -69,6 +69,14 @@ export default function AppUsageCard() {
         </p>
       )}
 
+      {/* Only once the app itself has started reporting (a build with the reporting is out): before that this would read as «0 signed up». */}
+      {usage && usage.recorded > 0 && (
+        <p className="mt-2 text-xs text-gray-600" data-testid="app-usage-registered" data-value={usage.registeredInApp}>
+          <span className="font-semibold">سجّلوا حساباتهم من التطبيق: {usage.registeredInApp.toLocaleString()}</span>
+          <span className="text-gray-400"> (من {usage.recorded.toLocaleString()} عميل التطبيق نفسه بلّغ عنهم)</span>
+        </p>
+      )}
+
       {usage && (
         <p className="text-[11px] text-gray-400 mt-2 leading-relaxed" data-testid="app-usage-note">
           الرقم تقريبي (أقل من الحقيقي غالبًا): بيتحسب من تسجيلات الدخول من التطبيق وأجهزة الإشعارات، وعميل خرج ورفض الإشعارات مش بيظهر.

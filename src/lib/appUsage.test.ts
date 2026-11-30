@@ -5,11 +5,11 @@ describe('parseAppUsage', () => {
   it('reads every number of the function answer', () => {
     const usage = parseAppUsage({
       customers_total: 28, app_customers: 16, android: 15, ios: 1, both: 0, active_7d: 14, active_30d: 16,
-      new_30d: 16, notifications: 9, staff_in_app: 3, staff_android: 1, staff_ios: 2, generated_at: '2026-11-30T05:54:10Z',
+      new_30d: 16, notifications: 9, recorded: 4, registered_in_app: 2, staff_in_app: 3, staff_android: 1, staff_ios: 2, generated_at: '2026-11-30T05:54:10Z',
     });
     expect(usage).toEqual({
       customersTotal: 28, appCustomers: 16, android: 15, ios: 1, both: 0, active7d: 14, active30d: 16,
-      new30d: 16, notifications: 9, staffInApp: 3, staffAndroid: 1, staffIos: 2, generatedAt: '2026-11-30T05:54:10Z',
+      new30d: 16, notifications: 9, recorded: 4, registeredInApp: 2, staffInApp: 3, staffAndroid: 1, staffIos: 2, generatedAt: '2026-11-30T05:54:10Z',
     });
   });
 
@@ -19,6 +19,8 @@ describe('parseAppUsage', () => {
     expect(usage?.appCustomers).toBe(0);
     expect(usage?.android).toBe(0);
     expect(usage?.ios).toBe(0);
+    expect(usage?.recorded).toBe(0);
+    expect(usage?.registeredInApp).toBe(0);
     expect(usage?.staffInApp).toBe(0);
     expect(usage?.staffAndroid).toBe(0);
     expect(usage?.staffIos).toBe(0);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALWAYS, BLOCK_DEFAULTS, BLOCK_KEYS, BOOK_RELATED_KEY, blockDefaults, blockProblem, blockStatus, blockText, bookShelfIds, configFor, copyLayout,
-  DEFAULT_LOOK, DEFAULT_OFFERS_BANNER, DEFAULT_TILE, LIBRARY_TILE_KIND, OFFERS_BANNER_KIND, bannerOfferIds, offersBannerConfig, offersBannerOf, filterSourceOf, hasCustomLook, hasHomeLayout, isTileColor, lookFieldsFor, lookOf, normalizeLook, withLook, pageStripOf, promoOf, resolveHomeBlocks, rowsFor, scheduleState, tileColorCss, tileConfig, tileContrast, tileOf, windowOf, type HomeBlock, type HomeLayoutRow, type LiveContext,
+  DEFAULT_LOOK, DEFAULT_OFFERS_BANNER, DEFAULT_TILE, LIBRARY_TILE_KIND, OFFERS_BANNER_KIND, bannerLookOn, bannerOfferIds, offersBannerConfig, offersBannerOf, filterSourceOf, hasCustomLook, hasHomeLayout, isTileColor, lookFieldsFor, lookOf, normalizeLook, withLook, pageStripOf, promoOf, resolveHomeBlocks, rowsFor, scheduleState, tileColorCss, tileConfig, tileContrast, tileOf, windowOf, type HomeBlock, type HomeLayoutRow, type LiveContext,
 } from './homeBlocks';
 
 const row = (key: string, order: number, over: Partial<HomeLayoutRow> = {}): HomeLayoutRow => ({
@@ -382,10 +382,22 @@ describe('the offers banner block', () => {
     expect(offersBannerOf({ banner: { source: 'all', tone: 'dark' } })).toMatchObject({ layout: 'cards', size: 'md', speed: 'normal', tone: 'dark' });
   });
 
+  it('a phone can have its own shape: read with the same fallbacks, written only when chosen, and picked by the screen', () => {
+    expect(offersBannerOf({ banner: { layout: 'slider', size: 'lg' } }).phone).toBeNull();
+    expect(offersBannerOf({ banner: { mobile: 'x' } }).phone).toBeNull();
+    // a half-written or odd phone look falls back to the standard look, not to the computer's
+    expect(offersBannerOf({ banner: { layout: 'slider', mobile: { layout: 'bar', size: 'xl' } } }).phone).toEqual({ layout: 'bar', size: 'md', speed: 'normal' });
+    const b = offersBannerOf({ banner: { layout: 'slider', size: 'lg', speed: 'slow', mobile: { layout: 'ticker', size: 'sm', speed: 'fast' } } });
+    expect(bannerLookOn(b, false)).toEqual({ layout: 'slider', size: 'lg', speed: 'slow' });
+    expect(bannerLookOn(b, true)).toEqual({ layout: 'ticker', size: 'sm', speed: 'fast' });
+    expect(bannerLookOn({ ...b, phone: null }, true)).toEqual({ layout: 'slider', size: 'lg', speed: 'slow' });
+    expect(offersBannerConfig({ ...DEFAULT_OFFERS_BANNER, phone: null })).not.toHaveProperty('banner.mobile');
+  });
+
   it('writes every choice and reads it back the same', () => {
-    const settings = { source: 'picked' as const, offerIds: [ID2, ID1], countdown: false, booksCount: false, showAllLink: false, buttonLabel: 'اشتري الآن', tone: 'dark' as const, layout: 'slider' as const, size: 'lg' as const, speed: 'slow' as const };
+    const settings = { source: 'picked' as const, offerIds: [ID2, ID1], countdown: false, booksCount: false, showAllLink: false, buttonLabel: 'اشتري الآن', tone: 'dark' as const, layout: 'slider' as const, size: 'lg' as const, speed: 'slow' as const, phone: { layout: 'ticker' as const, size: 'sm' as const, speed: 'fast' as const } };
     const config = offersBannerConfig(settings);
-    expect(config).toEqual({ banner: { source: 'picked', offer_ids: [ID2, ID1], countdown: false, books_count: false, show_all_link: false, tone: 'dark', button_label: 'اشتري الآن', layout: 'slider', size: 'lg', speed: 'slow' } });
+    expect(config).toEqual({ banner: { source: 'picked', offer_ids: [ID2, ID1], countdown: false, books_count: false, show_all_link: false, tone: 'dark', button_label: 'اشتري الآن', layout: 'slider', size: 'lg', speed: 'slow', mobile: { layout: 'ticker', size: 'sm', speed: 'fast' } } });
     expect(offersBannerOf(config)).toEqual(settings);
     // picked offers are only written for a picked banner, and an empty button word is not written
     expect(offersBannerConfig({ ...DEFAULT_OFFERS_BANNER, offerIds: [ID1] })).toEqual({ banner: { source: 'all', countdown: true, books_count: true, show_all_link: true, tone: 'brand', layout: 'cards', size: 'md', speed: 'normal' } });

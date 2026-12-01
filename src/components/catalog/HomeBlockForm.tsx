@@ -14,7 +14,7 @@ import {
   TILE_ICONS, TILE_ICON_SIDES, TILE_SHAPES, TILE_SIZES, TILE_WEIGHTS, DEFAULT_TILE, blockDefaults, isTileColor, lookFieldsFor, tileContrast,
   type TileAlign, type TileFont, type TileIconKind, type TileIconSide, type TileShape, type TileSettings, type TileSize, type TileWeight,
   type BannerSource, type OffersBannerSettings, type BlockBackground, type BlockLook, type Devices, type DividerMode, type FilterSource, type HomeChannel, type PromoTone, type ShelfLayout,
-  BANNER_LAYOUTS, BANNER_SIZES, BANNER_SPEEDS, type BannerLayout, type BannerSize, type BannerSpeed,
+  BANNER_LAYOUTS, BANNER_SIZES, BANNER_SPEEDS, type BannerLayout, type BannerLook, type BannerSize, type BannerSpeed,
 } from '@/lib/homeBlocks';
 import { reorderRelative, stepInList } from '@/lib/dragSort';
 import { SHELF_KIND } from '@/lib/homeShelves';
@@ -154,7 +154,7 @@ export default function HomeBlockForm({ channel, draft, onChange, nodes, problem
 
       {isTile && <TileFields tile={draft.tile} onChange={(tile) => set({ tile })} />}
 
-      {isBanner && <OffersBannerFields banner={draft.banner} onChange={(banner) => set({ banner })} />}
+      {isBanner && <OffersBannerFields banner={draft.banner} devices={draft.devices} onChange={(banner) => set({ banner })} />}
 
       <LookFields channel={channel} draft={draft} onChange={(look) => set({ look })} />
 
@@ -176,7 +176,7 @@ export default function HomeBlockForm({ channel, draft, onChange, nodes, problem
  * countdown, the number of books), the button's words, the colour and the link to the page of every offer. How many cards is the
  * block's «عدد العروض» above.
  */
-function OffersBannerFields({ banner, onChange }: { banner: OffersBannerSettings; onChange: (next: OffersBannerSettings) => void }) {
+function OffersBannerFields({ banner, devices, onChange }: { banner: OffersBannerSettings; devices: Devices; onChange: (next: OffersBannerSettings) => void }) {
   const { data: offers = [], error } = useDiscountOffers();
   const set = (patch: Partial<OffersBannerSettings>) => onChange({ ...banner, ...patch });
   const now = new Date();
@@ -188,35 +188,36 @@ function OffersBannerFields({ banner, onChange }: { banner: OffersBannerSettings
     <fieldset className="rounded-xl border border-gray-200 bg-white p-4 space-y-4" data-testid="banner-fields">
       <legend className="px-2 text-sm font-bold text-gray-700">إعدادات البانر</legend>
 
-      <div className="space-y-3" data-testid="banner-look">
-        <div data-testid="banner-layout">
-          <span className="block text-sm font-semibold text-gray-700 mb-1.5">الشكل</span>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="group" aria-label="الشكل">
-            {(Object.keys(BANNER_LAYOUTS) as BannerLayout[]).map((k) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={banner.layout === k}
-                data-value={k}
-                onClick={() => set({ layout: k })}
-                className={`text-start rounded-xl border px-3 py-2 transition-colors ${banner.layout === k ? 'border-blue-500 bg-blue-50' : 'border-gray-200 bg-white hover:bg-gray-50'}`}
-              >
-                <span className={`block text-sm ${banner.layout === k ? 'font-bold text-blue-700' : 'font-semibold text-gray-700'}`}>{BANNER_LAYOUTS[k].label}</span>
-                <span className="block text-xs text-gray-400 mt-0.5">{BANNER_LAYOUTS[k].hint}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Choice<BannerSize> label="الحجم" value={banner.size} options={BANNER_SIZES} onChange={(size) => set({ size })} testId="banner-size" />
-          {banner.layout !== 'cards' && (
-            <Choice<BannerSpeed> label={banner.layout === 'ticker' ? 'سرعة الحركة' : 'كل قد إيه يتغيّر العرض'} value={banner.speed} options={BANNER_SPEEDS} onChange={(speed) => set({ speed })} testId="banner-speed" />
+      {/* a phone can have its own shape, but only when the block shows on both (a block for one kind of device has just the one look) */}
+      <BannerLookPicker
+        title={devices === 'all' && banner.phone ? 'الشكل على الكمبيوتر' : 'الشكل'}
+        look={banner}
+        onChange={(look) => set(look)}
+        prefix="banner"
+      />
+      {devices === 'all' ? (
+        <div className="rounded-xl border border-gray-100 p-3 space-y-3" data-testid="banner-phone">
+          <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 cursor-pointer">
+            <input
+              type="checkbox"
+              className="accent-blue-600"
+              checked={banner.phone !== null}
+              onChange={(e) => set({ phone: e.target.checked ? { layout: 'ticker', size: 'sm', speed: 'normal' } : null })}
+              data-testid="banner-phone-toggle"
+            />
+            شكل مختلف على الموبايل
+          </label>
+          {banner.phone ? (
+            <BannerLookPicker title="الشكل على الموبايل" look={banner.phone} onChange={(look) => set({ phone: look })} prefix="banner-phone" />
+          ) : (
+            <p className="text-xs text-gray-400">من غير الاختيار ده، نفس الشكل بيظهر على الموبايل والكمبيوتر.</p>
           )}
         </div>
-        {(banner.layout === 'ticker' || banner.layout === 'bar') && (
-          <p className="text-xs text-gray-400" data-testid="banner-slim-note">الشريط الصغير بيعرض اسم العرض وخصمه والوقت المتبقي، والعرض كله رابط لصفحة العروض (من غير زرار ولا عدد كتب).</p>
-        )}
-      </div>
+      ) : (
+        <p className="text-xs text-gray-400" data-testid="banner-device-note">
+          البانر ده ظاهر على {devices === 'mobile' ? 'الموبايل' : 'الكمبيوتر'} بس. اختار «الكل» في «الجهاز» تحت لو عايز شكل للموبايل وشكل للكمبيوتر.
+        </p>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <label className="block md:col-span-2">
@@ -297,6 +298,42 @@ function OffersBannerFields({ banner, onChange }: { banner: OffersBannerSettings
       </label>
       <p className="text-xs text-gray-400">كل كارت بيفتح صفحة العروض ({OFFERS_PAGE}) على العرض ده. عدد الكروت من «عدد العروض» فوق (لحد {MAX_BANNER_OFFERS}).</p>
     </fieldset>
+  );
+}
+
+/** The shape, the size and the speed of the banner (one set for the computer, and a second one for phones when the owner wants it). */
+function BannerLookPicker({ title, look, onChange, prefix }: { title: string; look: BannerLook; onChange: (next: BannerLook) => void; prefix: string }) {
+  const set = (patch: Partial<BannerLook>) => onChange({ layout: look.layout, size: look.size, speed: look.speed, ...patch });
+  return (
+    <div className="space-y-3" data-testid={`${prefix}-look`}>
+      <div data-testid={`${prefix}-layout`}>
+        <span className="block text-sm font-semibold text-gray-700 mb-1.5">{title}</span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="group" aria-label={title}>
+          {(Object.keys(BANNER_LAYOUTS) as BannerLayout[]).map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={look.layout === k}
+              data-value={k}
+              onClick={() => set({ layout: k })}
+              className={`text-start rounded-xl border px-3 py-2 transition-colors ${look.layout === k ? 'border-blue-500 bg-blue-50' : 'border-gray-200 bg-white hover:bg-gray-50'}`}
+            >
+              <span className={`block text-sm ${look.layout === k ? 'font-bold text-blue-700' : 'font-semibold text-gray-700'}`}>{BANNER_LAYOUTS[k].label}</span>
+              <span className="block text-xs text-gray-400 mt-0.5">{BANNER_LAYOUTS[k].hint}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Choice<BannerSize> label="الحجم" value={look.size} options={BANNER_SIZES} onChange={(size) => set({ size })} testId={`${prefix}-size`} />
+        {look.layout !== 'cards' && (
+          <Choice<BannerSpeed> label={look.layout === 'ticker' ? 'سرعة الحركة' : 'كل قد إيه يتغيّر العرض'} value={look.speed} options={BANNER_SPEEDS} onChange={(speed) => set({ speed })} testId={`${prefix}-speed`} />
+        )}
+      </div>
+      {(look.layout === 'ticker' || look.layout === 'bar') && (
+        <p className="text-xs text-gray-400" data-testid={`${prefix}-slim-note`}>الشريط الصغير بيعرض اسم العرض وخصمه والوقت المتبقي، والعرض كله رابط لصفحة العروض (من غير زرار ولا عدد كتب).</p>
+      )}
+    </div>
   );
 }
 

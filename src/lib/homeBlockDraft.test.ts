@@ -169,7 +169,7 @@ describe('the offers banner form', () => {
   it('keeps the words, the number of cards, the picked offers, the button and the dates, and reads them back', () => {
     const draft = {
       ...newDraft('offers-banner'), title: ' عروض الجمعة ', subtitle: 'لفترة محدودة', limit: '3', startsAt: '2026-12-01T00:00', devices: 'mobile' as const,
-      banner: { source: 'picked' as const, offerIds: [OFFER], countdown: false, booksCount: true, showAllLink: false, buttonLabel: 'شوف العرض', tone: 'dark' as const, layout: 'ticker' as const, size: 'sm' as const, speed: 'fast' as const, phone: { layout: 'bar' as const, size: 'md' as const, speed: 'slow' as const } },
+      banner: { source: 'picked' as const, offerIds: [OFFER], countdown: false, booksCount: true, showAllLink: false, buttonLabel: 'شوف العرض', tone: 'dark' as const, layout: 'ticker' as const, size: 'sm' as const, speed: 'fast' as const, phone: { layout: 'bar' as const, size: 'md' as const, speed: 'slow' as const }, colors: null },
     };
     const made = blockFromDraft(draft, null, 'web', 5);
     expect(made.ok).toBe(true);

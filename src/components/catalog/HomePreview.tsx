@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Loader2, Monitor, Smartphone } from 'lucide-react';
+import { ExternalLink, Loader2, Monitor, Moon, Smartphone, Sun } from 'lucide-react';
 import { useCountries } from '@/hooks/useSettings';
 import { fromLocalInput } from '@/lib/homeBlockDraft';
 import {
@@ -45,6 +45,7 @@ interface Props {
 export default function HomePreview({ channel, blocks, extraRows, focus, nameOf, device, onDeviceChange }: Props) {
   const { data: countries = [] } = useCountries();
   const [country, setCountry] = useState('');
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [at, setAt] = useState('');
   const isApp = channel === 'app';
   const atIso = fromLocalInput(at);
@@ -52,8 +53,16 @@ export default function HomePreview({ channel, blocks, extraRows, focus, nameOf,
   return (
     <aside className="bg-white rounded-2xl shadow-sm overflow-hidden" data-testid="home-preview" data-channel={channel}>
       <div className="p-4 border-b border-gray-50 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <h3 className="text-base font-bold text-gray-800">{isApp ? 'معاينة تقريبية للتطبيق' : 'معاينة الموقع'}</h3>
+          {!isApp && (
+            <div className="flex rounded-xl bg-gray-100 p-0.5" role="group" aria-label="الوضع">
+              <button type="button" onClick={() => setTheme('light')} aria-pressed={theme === 'light'} data-testid="preview-light"
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${theme === 'light' ? 'bg-white shadow text-blue-700' : 'text-gray-500'}`}><Sun size={13} /> فاتح</button>
+              <button type="button" onClick={() => setTheme('dark')} aria-pressed={theme === 'dark'} data-testid="preview-dark"
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${theme === 'dark' ? 'bg-white shadow text-blue-700' : 'text-gray-500'}`}><Moon size={13} /> داكن</button>
+            </div>
+          )}
           {!isApp && (
             <div className="flex rounded-xl bg-gray-100 p-0.5" role="group" aria-label="حجم الشاشة">
               <button type="button" onClick={() => onDeviceChange('mobile')} aria-pressed={device === 'mobile'} data-testid="preview-mobile"
@@ -84,14 +93,14 @@ export default function HomePreview({ channel, blocks, extraRows, focus, nameOf,
       </div>
       {isApp
         ? <AppSketch blocks={blocks} at={atIso} nameOf={nameOf} />
-        : <WebFrame device={device} blocks={blocks} extraRows={extraRows} focus={focus} country={country} at={atIso} />}
+        : <WebFrame device={device} blocks={blocks} extraRows={extraRows} focus={focus} country={country} at={atIso} theme={theme} />}
     </aside>
   );
 }
 
 // ─── The website: the real page in a frame ────────────────────────────────────────────────────────────────────────────────
 
-function WebFrame({ device, blocks, extraRows, focus, country, at }: { device: 'mobile' | 'desktop'; blocks: HomeBlock[]; extraRows: HomeLayoutRow[]; focus: string | null; country: string; at: string | null }) {
+function WebFrame({ device, blocks, extraRows, focus, country, at, theme }: { device: 'mobile' | 'desktop'; blocks: HomeBlock[]; extraRows: HomeLayoutRow[]; focus: string | null; country: string; at: string | null; theme: 'light' | 'dark' }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const popupRef = useRef<Window | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -122,12 +131,12 @@ function WebFrame({ device, blocks, extraRows, focus, country, at }: { device: '
   useEffect(() => {
     if (ticks === 0) return undefined;
     const id = window.setTimeout(() => {
-      const message = { type: PREVIEW_MESSAGE, rows, now: at, country: country || null, scrollTo: focus };
+      const message = { type: PREVIEW_MESSAGE, rows, now: at, country: country || null, scrollTo: focus, theme };
       const windows = [frameRef.current?.contentWindow, popupRef.current && !popupRef.current.closed ? popupRef.current : null];
       for (const target of windows) target?.postMessage(message, storeOrigin);
     }, 200);
     return () => window.clearTimeout(id);
-  }, [ticks, rows, at, country, focus]);
+  }, [ticks, rows, at, country, focus, theme]);
 
   useEffect(() => {
     const el = boxRef.current;

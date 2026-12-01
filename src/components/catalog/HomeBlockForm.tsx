@@ -14,7 +14,7 @@ import {
   TILE_ICONS, TILE_ICON_SIDES, TILE_SHAPES, TILE_SIZES, TILE_WEIGHTS, DEFAULT_TILE, blockDefaults, isTileColor, lookFieldsFor, tileContrast,
   type TileAlign, type TileFont, type TileIconKind, type TileIconSide, type TileShape, type TileSettings, type TileSize, type TileWeight,
   type BannerSource, type OffersBannerSettings, type BlockBackground, type BlockLook, type Devices, type DividerMode, type FilterSource, type HomeChannel, type PromoTone, type ShelfLayout,
-  BANNER_LAYOUTS, BANNER_SIZES, BANNER_SPEEDS, type BannerLayout, type BannerLook, type BannerSize, type BannerSpeed,
+  BANNER_LAYOUTS, BANNER_SIZES, BANNER_SPEEDS, bannerColorsFromTone, type BannerLayout, type BannerLook, type BannerPalette, type BannerSize, type BannerSpeed,
 } from '@/lib/homeBlocks';
 import { reorderRelative, stepInList } from '@/lib/dragSort';
 import { SHELF_KIND } from '@/lib/homeShelves';
@@ -237,6 +237,46 @@ function OffersBannerFields({ banner, devices, onChange }: { banner: OffersBanne
         </label>
       </div>
 
+      {/* the colours: a preset above, or the owner's own for the light mode and the dark mode (or one set for both) */}
+      <div className="rounded-xl border border-gray-100 p-3 space-y-3" data-testid="banner-colors">
+        <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 cursor-pointer">
+          <input
+            type="checkbox"
+            className="accent-blue-600"
+            checked={banner.colors !== null}
+            onChange={(e) => set({ colors: e.target.checked ? bannerColorsFromTone(banner.tone) : null })}
+            data-testid="banner-custom-colors"
+          />
+          حدّد ألواني بنفسي (الوضع الفاتح والوضع الداكن)
+        </label>
+        {banner.colors ? (
+          <>
+            <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+              <input
+                type="checkbox"
+                className="accent-blue-600"
+                checked={banner.colors.same}
+                onChange={(e) => set({ colors: { ...banner.colors!, same: e.target.checked } })}
+                data-testid="banner-colors-same"
+              />
+              نفس الألوان للوضعين
+            </label>
+            <PaletteEditor
+              title={banner.colors.same ? 'ألوان البانر (الفاتح والداكن)' : 'ألوان الوضع الفاتح'}
+              prefix="banner-light"
+              palette={banner.colors.light}
+              onChange={(light) => set({ colors: { ...banner.colors!, light } })}
+            />
+            {!banner.colors.same && (
+              <PaletteEditor title="ألوان الوضع الداكن" prefix="banner-dark" palette={banner.colors.dark} onChange={(dark) => set({ colors: { ...banner.colors!, dark } })} />
+            )}
+            <p className="text-xs text-gray-400">شوف الشكل في المعاينة بالوضع الفاتح والداكن (الزرار فوق المعاينة).</p>
+          </>
+        ) : (
+          <p className="text-xs text-gray-400">من غير الاختيار ده، «اللون» اللي فوق بيحدد لون جاهز للوضعين. اختار هنا لو عايز تتحكم في كل لون.</p>
+        )}
+      </div>
+
       {banner.source === 'picked' && (
         <div className="rounded-xl border border-gray-100 p-3 space-y-2" data-testid="banner-picker">
           <div className="flex items-center justify-between text-xs text-gray-500">
@@ -298,6 +338,28 @@ function OffersBannerFields({ banner, devices, onChange }: { banner: OffersBanne
       </label>
       <p className="text-xs text-gray-400">كل كارت بيفتح صفحة العروض ({OFFERS_PAGE}) على العرض ده. عدد الكروت من «عدد العروض» فوق (لحد {MAX_BANNER_OFFERS}).</p>
     </fieldset>
+  );
+}
+
+/** The four colours of the banner in one mode: the background, the words, the highlight (badge, time left, indicators) and the button. */
+function PaletteEditor({ title, prefix, palette, onChange }: { title: string; prefix: string; palette: BannerPalette; onChange: (next: BannerPalette) => void }) {
+  const set = (patch: Partial<BannerPalette>) => onChange({ ...palette, ...patch });
+  const contrast = tileContrast(palette.fg, palette.bg);
+  return (
+    <div className="space-y-3 border-t border-gray-100 pt-3" data-testid={`${prefix}-palette`}>
+      <h4 className="text-sm font-bold text-gray-700">{title}</h4>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <ColorChoice label="الخلفية" value={palette.bg} onChange={(v) => set({ bg: v ?? palette.bg })} testId={`${prefix}-bg`} />
+        <ColorChoice label="الكلام" value={palette.fg} onChange={(v) => set({ fg: v ?? palette.fg })} testId={`${prefix}-fg`} />
+        <ColorChoice label="لون التمييز (الشارة والوقت المتبقي)" value={palette.accent} onChange={(v) => set({ accent: v ?? palette.accent })} testId={`${prefix}-accent`} />
+        <ColorChoice label="لون الزر" value={palette.button} onChange={(v) => set({ button: v ?? palette.button })} testId={`${prefix}-button`} />
+      </div>
+      {contrast !== null && contrast < 3 && (
+        <p className="text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2" data-testid={`${prefix}-contrast`}>
+          الكلام هيبان بالعافية على الخلفية دي (التباين {contrast} من 21). جرّب لون أغمق أو أفتح.
+        </p>
+      )}
+    </div>
   );
 }
 

@@ -17,6 +17,7 @@ import {
 import { SHELF_KIND, parseShelfLimit, shelfKeyFor } from '@/lib/homeShelves';
 import HomeBlockForm from './HomeBlockForm';
 import HomePreview from './HomePreview';
+import StickyColumn from '@/components/layout/StickyColumn';
 import { Grip, gripButtonClass, useDragRows } from './useDragRows';
 
 const DEVICE_SHORT = { mobile: 'الموبايل بس', desktop: 'الكمبيوتر بس' } as const;
@@ -389,8 +390,10 @@ export default function HomeBlocksEditor({ channel }: { channel: HomeChannel }) 
       )}
     </div>
     {previewOpen && (
-      <div className="mt-6 xl:mt-0 xl:sticky xl:top-4">
-        <HomePreview channel={channel} blocks={draftView.blocks} extraRows={stripRows} focus={draftView.focus} nameOf={nameOf} device={previewDevice} onDeviceChange={setPreviewDevice} />
+      <div className="mt-6 xl:mt-0">
+        <StickyColumn testId="home-preview-sticky">
+          <HomePreview channel={channel} blocks={draftView.blocks} extraRows={stripRows} focus={draftView.focus} nameOf={nameOf} device={previewDevice} onDeviceChange={setPreviewDevice} />
+        </StickyColumn>
       </div>
     )}
     </div>

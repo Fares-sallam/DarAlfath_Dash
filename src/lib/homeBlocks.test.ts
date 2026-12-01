@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALWAYS, BLOCK_DEFAULTS, BLOCK_KEYS, BOOK_RELATED_KEY, blockDefaults, blockProblem, blockStatus, blockText, bookShelfIds, configFor, copyLayout,
-  DEFAULT_LOOK, DEFAULT_OFFERS_BANNER, DEFAULT_TILE, LIBRARY_TILE_KIND, OFFERS_BANNER_KIND, bannerLookOn, bannerOfferIds, offersBannerConfig, offersBannerOf, filterSourceOf, hasCustomLook, hasHomeLayout, isTileColor, lookFieldsFor, lookOf, normalizeLook, withLook, pageStripOf, promoOf, resolveHomeBlocks, rowsFor, scheduleState, tileColorCss, tileConfig, tileContrast, tileOf, windowOf, type HomeBlock, type HomeLayoutRow, type LiveContext,
+  DEFAULT_LOOK, DEFAULT_OFFERS_BANNER, DEFAULT_TILE, LIBRARY_TILE_KIND, OFFERS_BANNER_KIND, BANNER_PALETTES, bannerColorsFromTone, bannerColorVars, bannerLookOn, bannerOfferIds, readableOn, offersBannerConfig, offersBannerOf, filterSourceOf, hasCustomLook, hasHomeLayout, isTileColor, lookFieldsFor, lookOf, normalizeLook, withLook, pageStripOf, promoOf, resolveHomeBlocks, rowsFor, scheduleState, tileColorCss, tileConfig, tileContrast, tileOf, windowOf, type HomeBlock, type HomeLayoutRow, type LiveContext,
 } from './homeBlocks';
 
 const row = (key: string, order: number, over: Partial<HomeLayoutRow> = {}): HomeLayoutRow => ({
@@ -394,8 +394,51 @@ describe('the offers banner block', () => {
     expect(offersBannerConfig({ ...DEFAULT_OFFERS_BANNER, phone: null })).not.toHaveProperty('banner.mobile');
   });
 
+  it('the owner\'s own colours: a set for the light mode and one for the dark mode (or the same for both), read with safe fallbacks', () => {
+    // a banner saved before colours existed has none: the preset (tone) stands
+    expect(offersBannerOf({ banner: { tone: 'dark' } }).colors).toBeNull();
+    expect(offersBannerOf({ banner: { colors: 'x' } }).colors).toBeNull();
+    const light = { bg: '#fff8e1', fg: '#3e2723', accent: 'teal', button: '#3e2723' };
+    const dark = { bg: '#1a1a2e', fg: '#ffffff', accent: '#ffb454', button: 'white' };
+    const read = offersBannerOf({ banner: { colors: { same: false, light, dark } } }).colors!;
+    expect(read).toEqual({ same: false, light, dark });
+    // «same»: the dark mode is the light set whatever the file says
+    expect(offersBannerOf({ banner: { colors: { same: true, light, dark } } }).colors).toEqual({ same: true, light, dark: light });
+    // a colour that is not a house colour or #rrggbb falls back to the preset's, field by field
+    const odd = offersBannerOf({ banner: { tone: 'light', colors: { same: false, light: { bg: 'red', fg: '#12', accent: '#AABBCC' }, dark: 5 } } }).colors!;
+    expect(odd.light).toEqual({ ...BANNER_PALETTES.light.light, accent: '#aabbcc' });
+    expect(odd.dark).toEqual(BANNER_PALETTES.light.dark);
+    // written back, with the dark set mirroring the light one when «same»
+    const written = offersBannerConfig({ ...DEFAULT_OFFERS_BANNER, colors: { same: true, light, dark } });
+    expect((written.banner as any).colors).toEqual({ same: true, light, dark: light });
+    expect(offersBannerConfig(DEFAULT_OFFERS_BANNER)).not.toHaveProperty('banner.colors');
+  });
+
+  it('switching on «my own colours» starts from the preset: brand and dark look the same in both modes, light has its own dark set', () => {
+    expect(bannerColorsFromTone('brand')).toMatchObject({ same: true });
+    expect(bannerColorsFromTone('dark').same).toBe(true);
+    const light = bannerColorsFromTone('light');
+    expect(light.same).toBe(false);
+    expect(light.light.bg).toBe('#ffffff');
+    expect(light.dark.bg).toBe('#0f2036');
+  });
+
+  it('the CSS variables: both modes, words readable on the accent and the button by themselves', () => {
+    const vars = bannerColorVars({ same: false, light: { bg: '#ffffff', fg: '#0e2542', accent: '#ffd27a', button: '#054180' }, dark: { bg: 'night', fg: 'white', accent: '#c2410c', button: 'teal' } });
+    expect(vars['--ob-bg-l']).toBe('#ffffff');
+    expect(vars['--ob-bg-d']).toBe('#0b1b30');
+    expect(vars['--ob-accent-fg-l']).toBe('#0b1b30');     // dark words on a light yellow
+    expect(vars['--ob-btn-fg-l']).toBe('#ffffff');        // light words on the navy button
+    expect(vars['--ob-accent-fg-d']).toBe('#ffffff');     // light words on the orange-red
+    const same = bannerColorVars({ same: true, light: { bg: '#102030', fg: '#ffffff', accent: '#ffd27a', button: '#ffffff' }, dark: { bg: '#ffffff', fg: '#000000', accent: '#000000', button: '#000000' } });
+    expect(same['--ob-bg-d']).toBe('#102030');
+    expect(readableOn('#ffffff')).toBe('#0b1b30');
+    expect(readableOn('#000000')).toBe('#ffffff');
+    expect(readableOn('surface')).toBe('#ffffff');        // follows the theme: can't be known
+  });
+
   it('writes every choice and reads it back the same', () => {
-    const settings = { source: 'picked' as const, offerIds: [ID2, ID1], countdown: false, booksCount: false, showAllLink: false, buttonLabel: 'اشتري الآن', tone: 'dark' as const, layout: 'slider' as const, size: 'lg' as const, speed: 'slow' as const, phone: { layout: 'ticker' as const, size: 'sm' as const, speed: 'fast' as const } };
+    const settings = { source: 'picked' as const, offerIds: [ID2, ID1], countdown: false, booksCount: false, showAllLink: false, buttonLabel: 'اشتري الآن', tone: 'dark' as const, layout: 'slider' as const, size: 'lg' as const, speed: 'slow' as const, phone: { layout: 'ticker' as const, size: 'sm' as const, speed: 'fast' as const }, colors: null };
     const config = offersBannerConfig(settings);
     expect(config).toEqual({ banner: { source: 'picked', offer_ids: [ID2, ID1], countdown: false, books_count: false, show_all_link: false, tone: 'dark', button_label: 'اشتري الآن', layout: 'slider', size: 'lg', speed: 'slow', mobile: { layout: 'ticker', size: 'sm', speed: 'fast' } } });
     expect(offersBannerOf(config)).toEqual(settings);

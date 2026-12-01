@@ -282,7 +282,7 @@ export default function HomeBlocksEditor({ channel }: { channel: HomeChannel }) 
           {!isApp && (
             <button type="button" onClick={() => openNew('offers-banner')} className="btn-secondary flex items-center gap-1.5 whitespace-nowrap" data-testid="add-offers-banner"><Plus size={15} /> {CUSTOM_META[OFFERS_BANNER_KIND].label}</button>
           )}
-          {!isApp && (
+          {(
             <button type="button" onClick={() => openNew('library-tile')} className="btn-secondary flex items-center gap-1.5 whitespace-nowrap" data-testid="add-library-tile"><Plus size={15} /> {CUSTOM_META[LIBRARY_TILE_KIND].label}</button>
           )}
         </div>

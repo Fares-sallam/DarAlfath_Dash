@@ -25,7 +25,7 @@ export const PAGE_STRIP_KIND = 'page-strip';
 export const BOOK_SHELF_KIND = 'book-shelf';
 export const FILTER_SHELF_KIND = 'filter-shelf';
 export const PROMO_KIND = 'promo';
-/** A tile for the e-book library (website only): words, an icon and colours chosen in the dashboard; it opens every e-book. */
+/** A tile for the e-book library (website and app): words, an icon and colours chosen in the dashboard; it opens every e-book. */
 export const LIBRARY_TILE_KIND = 'library-tile';
 /** A banner of the offers that are on now (website only): which offers, how many, with a countdown and a button, set in the dashboard. */
 export const OFFERS_BANNER_KIND = 'offers-banner';
@@ -320,8 +320,7 @@ export function promoOf(config: Record<string, unknown> | null | undefined): Pro
 
 // ─── The e-library tile ──────────────────────────────────────────────────────────────────────────────────────────
 // A block with no books in it: a title and a line, an icon, colours from the brand (or any colour) and the house fonts, set
-// out as a wide strip, a square or a slim bar. It opens the page of every e-book. Website only (the app has its own
-// e-book card). Saved in `config.tile`; everything unreadable falls back to the standard look.
+// out as a wide strip, a square or a slim bar. It opens the page of every e-book on the website and app. Saved in `config.tile`; everything unreadable falls back to the standard look.
 
 export type TileShape = 'banner' | 'square' | 'compact';
 export const TILE_SHAPES: Record<TileShape, string> = { banner: 'شريط عريض', square: 'مربع', compact: 'شريط مدمج' };
@@ -484,7 +483,7 @@ export const CUSTOM_META: Record<typeof BOOK_SHELF_KIND | typeof FILTER_SHELF_KI
   [BOOK_SHELF_KIND]: { label: 'رف كتب مختارة', hint: 'كتب تختارها واحد واحد وترتبها زي ما تحب' },
   [FILTER_SHELF_KIND]: { label: 'رف بقاعدة', hint: 'الأحدث أو العروض أو الكتب الإلكترونية، من المتجر كله أو من تصنيف معين' },
   [PROMO_KIND]: { label: 'شريط إعلان', hint: 'عنوان ونص وصورة وزر، بين الرفوف' },
-  [LIBRARY_TILE_KIND]: { label: 'مربع المكتبة الإلكترونية', hint: 'مربع أو شريط بكلام وأيقونة وألوانك، بيفتح كل الكتب الإلكترونية (الموقع بس)' },
+  [LIBRARY_TILE_KIND]: { label: 'مربع المكتبة الإلكترونية', hint: 'مربع أو شريط بكلام وأيقونة وألوانك، بيفتح كل الكتب الإلكترونية (الموقع والتطبيق)' },
   [OFFERS_BANNER_KIND]: { label: 'بانر العروض', hint: 'كارت لكل عرض شغّال دلوقتي: اسمه وخصمه وكام فاضل عليه وزرار لكتبه. بيختفي لوحده لما مفيش عروض (الموقع بس)' },
 };
 
@@ -706,7 +705,7 @@ export function copyLayout(
   to: HomeChannel,
 ): { rows: HomeLayoutRow[]; remove: string[] } {
   const keep = new Set<string>(BLOCK_KEYS[to]);
-  const fromBlocks = resolveHomeBlocks(source, from).filter((b) => (b.std === null || keep.has(b.std)) && !((b.kind === LIBRARY_TILE_KIND || b.kind === OFFERS_BANNER_KIND) && to === 'app'));
+  const fromBlocks = resolveHomeBlocks(source, from).filter((b) => (b.std === null || keep.has(b.std)) && !(b.kind === OFFERS_BANNER_KIND && to === 'app'));
   const copied: HomeBlock[] = fromBlocks.map((b) => ({
     ...b,
     window: { ...b.window, countries: to === 'app' ? null : b.window.countries, devices: 'all' },

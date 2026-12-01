@@ -326,7 +326,7 @@ describe('the e-library tile', () => {
     expect(JSON.stringify(tileConfig(DEFAULT_TILE))).not.toContain('link_url');
   });
 
-  it('is a kind of its own: resolved with its settings, window and title, and kept off the app', () => {
+  it('is a kind of its own: resolved with its settings, window and title, and copied to the app', () => {
     const rows: HomeLayoutRow[] = [
       { section_key: 'block:t1', kind: LIBRARY_TILE_KIND, node_id: null, title_ar: 'المكتبة', subtitle_ar: null, item_limit: null, visible: true, sort_order: 0, config: tileConfig(DEFAULT_TILE), devices: 'mobile' },
       { section_key: 'new-arrivals', kind: 'new-arrivals', node_id: null, title_ar: null, subtitle_ar: null, item_limit: null, visible: true, sort_order: 1 },
@@ -337,7 +337,7 @@ describe('the e-library tile', () => {
     expect(tile?.window.devices).toBe('mobile');
     expect(tile?.title).toBe('المكتبة');
     const copied = copyLayout(rows, [], 'web', 'app');
-    expect(copied.rows.map((r) => r.section_key)).not.toContain('block:t1');
+    expect(copied.rows.map((r) => r.section_key)).toContain('block:t1');
     expect(copyLayout(rows, [], 'web', 'web').rows.map((r) => r.section_key)).toContain('block:t1');
   });
 

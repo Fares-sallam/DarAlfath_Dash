@@ -9,7 +9,7 @@ import { useCountries } from '@/hooks/useSettings';
 import { fromLocalInput } from '@/lib/homeBlockDraft';
 import {
   BOOK_SHELF_KIND, FILTER_SHELF_KIND, FILTER_SOURCES, HIDDEN_REASON_LABELS, PROMO_KIND, BLOCK_META, CUSTOM_META, blockDefaults, blockStatus,
-  bookShelfIds, filterSourceOf, lookOf, promoOf, rowsFor, type HomeBlock, type HomeChannel, type HomeLayoutRow,
+  bookShelfIds, filterSourceOf, lookOf, tileOf, tileColorCss, promoOf, rowsFor, type HomeBlock, type HomeChannel, type HomeLayoutRow,
 } from '@/lib/homeBlocks';
 import { SHELF_KIND } from '@/lib/homeShelves';
 import { STOREFRONT_URL } from '@/lib/storefront';
@@ -234,7 +234,16 @@ function AppSketch({ blocks, at, nameOf }: { blocks: HomeBlock[]; at: string | n
     }
     if (block.std === 'categories') return <p className="text-[11px] text-gray-500 text-center py-1">{blockDefaults('categories', 'app').title}: {block.limit ?? blockDefaults('categories', 'app').limit} رفوف تلقائية</p>;
     if (block.std === 'all-books') return <div className="space-y-2"><p className="text-xs font-bold text-gray-800">{name}</p>{tiles(4, 'grid-cols-2')}</div>;
-    if (block.kind === 'library-tile') return <div className="rounded-lg bg-sky-100 text-sky-800 text-xs font-bold px-3 py-3">{block.title ?? 'المكتبة الإلكترونية'}</div>;
+    if (block.kind === 'library-tile') {
+      const tile = tileOf(block.config);
+      return <div className="rounded-lg px-3 py-3" style={{background:tileColorCss(tile.bg),color:tileColorCss(tile.fg),
+        border:tile.border?'2px solid '+tileColorCss(tile.border):undefined,
+        textAlign:tile.align==='center'?'center':tile.align==='end'?'left':'right',
+        minHeight:tile.shape==='square'?140:undefined,fontWeight:tile.weight==='bold'?800:500}}>
+        {block.title ?? 'المكتبة الإلكترونية'}
+        {tile.shape!=='compact' && block.subtitle && <p className="text-xs">{block.subtitle}</p>}
+      </div>;
+    }
     if (block.std === 'ebook-library') return <div className="rounded-lg bg-sky-100 text-sky-800 text-xs font-bold px-3 py-3">{block.title ?? BLOCK_META['ebook-library'].label}</div>;
     if (block.std === 'intro-videos') return <div className="space-y-2"><p className="text-xs font-bold text-gray-800">{name}</p><div className="grid grid-cols-2 gap-1.5"><div className="aspect-video rounded-md bg-gray-300" /><div className="aspect-video rounded-md bg-gray-300" /></div></div>;
     if (block.std === 'features') return <div className="grid grid-cols-2 gap-1.5">{[0, 1, 2, 3].map((i) => <div key={i} className="h-7 rounded-md bg-gray-200" />)}</div>;

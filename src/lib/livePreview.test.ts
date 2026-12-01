@@ -3,7 +3,7 @@ import { DEFAULT_APP_CONTROL } from './appControl';
 import { DEFAULT_DISPLAY } from './displaySettings';
 import { DEFAULT_APPEARANCE } from './appearance';
 import {
-  APP_PREVIEW_MESSAGE, SITE_PREVIEW_MESSAGE, appRouteFor, buildAppMessage, buildLookMessage, buildSiteMessage, siteRouteFor, sitePreviewUrl,
+  APP_PREVIEW_MESSAGE, SITE_PREVIEW_MESSAGE, appRouteFor, buildAppMessage, buildBookOrderMessage, buildLookMessage, buildSiteMessage, siteRouteFor, sitePreviewUrl,
 } from './livePreview';
 
 const BOOK = '0b1f6f7e-2a3b-4c5d-8e9f-1a2b3c4d5e6f';
@@ -51,5 +51,19 @@ describe('the look preview', () => {
     expect(m).toMatchObject({ type: SITE_PREVIEW_MESSAGE, theme: 'dark', navigate: '/account', scroll: 'top' });
     expect(m.appearance).toBe(DEFAULT_APPEARANCE);
     expect('display' in m).toBe(false);
+  });
+});
+
+describe('the book order preview', () => {
+  it('carries the unsaved numbers, or null for the saved ones, and nothing else about the look', () => {
+    const m = buildBookOrderMessage({ [BOOK]: 1 }, null);
+    expect(m).toMatchObject({ type: SITE_PREVIEW_MESSAGE, bookOrder: { [BOOK]: 1 }, navigate: '/books', scroll: 'top' });
+    expect('display' in m || 'appearance' in m).toBe(false);
+    expect(buildBookOrderMessage(null, null).bookOrder).toBeNull();
+  });
+  it('opens all the books, or the page of a series, a section or a category', () => {
+    expect(buildBookOrderMessage(null, { id: BOOK, type: 'series' }).navigate).toBe(`/books?series=${BOOK}`);
+    expect(buildBookOrderMessage(null, { id: BOOK, type: 'section' }).navigate).toBe(`/books?node=${BOOK}`);
+    expect(buildBookOrderMessage(null, { id: BOOK, type: 'category' }).navigate).toBe(`/books?node=${BOOK}`);
   });
 });

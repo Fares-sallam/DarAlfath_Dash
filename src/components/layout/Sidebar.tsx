@@ -124,7 +124,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           <ul className="space-y-0.5">
             {navItems.map((item) => {
               const Icon = item.icon;
-              const isActive = location.pathname === item.path;
+              const isActive = location.pathname === item.path || (item.path !== '/' && location.pathname.startsWith(`${item.path}/`));
               const needed = NAV_PERMISSION[item.id];
               const unlocked = !needed || !!user?.isSystemOwner || !!user?.permissions?.[needed];
               return (

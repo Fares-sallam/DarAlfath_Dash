@@ -73,6 +73,24 @@ export function buildNodePageMessage(nodeId: string, nodeType: string, fields: R
   };
 }
 
+export interface BookOrderPreviewMessage {
+  type: typeof SITE_PREVIEW_MESSAGE;
+  /** book id → its number (1 = first) as edited; null = the saved numbers */
+  bookOrder: Record<string, number> | null;
+  navigate: string;
+  scroll: 'top';
+}
+
+/** The «ترتيب الكتب» being edited, on the page that shows it: every book, or one section / series / category. */
+export function buildBookOrderMessage(order: Record<string, number> | null, target: { id: string; type: string } | null): BookOrderPreviewMessage {
+  return {
+    type: SITE_PREVIEW_MESSAGE,
+    bookOrder: order,
+    navigate: !target ? '/books' : target.type === 'series' ? `/books?series=${target.id}` : `/books?node=${target.id}`,
+    scroll: 'top',
+  };
+}
+
 export interface LookPreviewMessage {
   type: typeof SITE_PREVIEW_MESSAGE;
   appearance: StorefrontAppearance;

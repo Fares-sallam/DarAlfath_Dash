@@ -1,4 +1,5 @@
 import AuthorField from '@/components/books/AuthorField';
+import BooksTabs from '@/components/books/BooksTabs';
 import NamesManagerDialog from '@/components/books/NamesManagerDialog';
 import PublisherField from '@/components/books/PublisherField';
 import { useState, useRef, useEffect, useMemo } from 'react';
@@ -1445,6 +1446,7 @@ export default function Books() {
     <Layout>
       {showNames && <NamesManagerDialog onClose={() => setShowNames(false)} />}
       <div className="fade-in" dir="rtl">
+        <BooksTabs />
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div>
             <h1 className="section-title">إدارة الكتب</h1>

@@ -7,6 +7,7 @@ import { useLocation } from 'react-router-dom';
 const pageTitles: Record<string, { title: string; subtitle: string }> = {
   '/': { title: 'دار الفتح', subtitle: 'لوحة التحكم الرئيسية — إدارة جميع أقسام المكتبة' },
   '/books': { title: 'إدارة الكتب', subtitle: 'إضافة وتعديل وحذف الكتب الورقية والرقمية' },
+  '/books/order': { title: 'ترتيب الكتب', subtitle: 'رقم لكل كتاب بيحدد مكانه في الموقع والتصنيفات والسلاسل والأقسام' },
   '/orders': { title: 'إدارة الطلبات', subtitle: 'متابعة الطلبات وحالاتها وتفاصيلها' },
   '/payments': { title: 'محاولات الدفع', subtitle: 'كل محاولة دفع أونلاين — الناجحة والفاشلة' },
   '/hero-slides': { title: 'صور الصفحة الرئيسية', subtitle: 'الصور المعروضة في هيرو الموقع — إضافة، ترتيب، وإخفاء' },

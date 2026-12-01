@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Copy, Eye, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Switch } from '@/components/ads/CategoryBarSection';
+import { useAppControlAdmin } from '@/hooks/useAppControl';
 import { useCatalogCounts, useCatalogNodes } from '@/hooks/useCatalog';
 import { pageStripRow, useApplyHomeLayout, useDeleteHomeRow, useHomeLayoutRows, useSaveHomeRows } from '@/hooks/useHomeShelves';
 import { useCountries } from '@/hooks/useSettings';
@@ -33,6 +34,7 @@ const BOOK_RELATED_DEFAULT = { title: 'كتب قد تعجبك', limit: 4 };
  */
 export default function HomeBlocksEditor({ channel }: { channel: HomeChannel }) {
   const isApp = channel === 'app';
+  const control = useAppControlAdmin();
   const { data: rows = [], isLoading } = useHomeLayoutRows(channel);
   const { data: nodes = [] } = useCatalogNodes();
   const { data: counts } = useCatalogCounts();
@@ -233,6 +235,7 @@ export default function HomeBlocksEditor({ channel }: { channel: HomeChannel }) 
       className={previewOpen ? `xl:grid xl:gap-6 xl:items-start ${previewDevice === 'desktop' && !isApp ? 'xl:grid-cols-[minmax(0,1fr)_640px]' : 'xl:grid-cols-[minmax(0,1fr)_440px]'}` : ''}
     >
     <div className="space-y-6 min-w-0" data-testid="home-blocks">
+      {isApp && control.data?.control.mirrorWeb && <p role="status" data-testid="mirror-web-notice" className="bg-teal-50 border border-teal-200 p-3 text-sm">التطبيق دلوقتي ماشي على ترتيب الموقع. التعديل هنا مش هيأثر إلا لو قفلت «ترتيب التطبيق مثل الموقع».</p>}
       <section className="bg-white rounded-2xl shadow-sm overflow-hidden">
         <div className="p-5 flex flex-col md:flex-row md:items-center gap-3 justify-between border-b border-gray-50">
           <div>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Loader2, PowerOff, RefreshCw, RotateCcw, Save, Smartphone, Undo2 } from 'lucide-react';
+import AppHomeControls from '@/components/catalog/AppHomeControls';
 import Layout from '@/components/layout/Layout';
 import { Switch } from '@/components/ads/CategoryBarSection';
 import { Field, ImageField, ScheduleFields, Segmented, field } from '@/components/links/admin/ui';
@@ -15,7 +16,7 @@ import {
   resolveAppControl, type AppControl, type MaintenanceState, type PopupFrequency, type PopupPlatform,
 } from '@/lib/appControl';
 
-const signature = (c: AppControl) => JSON.stringify(resolveAppControl({ maintenance: c.maintenance, update_policy: c.update, popup: c.popup }));
+const signature = (c: AppControl) => JSON.stringify(resolveAppControl({ maintenance: c.maintenance, update_policy: c.update, popup: c.popup, mirror_web: c.mirrorWeb }));
 
 const Section = ({ title, hint, testId, wide, status, onFocus, children }: {
   title: string; hint: string; testId: string; wide?: boolean; status?: React.ReactNode; onFocus?: () => void; children: React.ReactNode;
@@ -223,6 +224,7 @@ export default function AppControlAdmin() {
               <AppControlPreview control={draft} notice={notice} onNoticeChange={setNotice} />
             </PreviewDock>
           <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-1 xl:col-start-1 xl:row-start-1 min-w-0">
+            <AppHomeControls control={draft} onMirrorChange={mirrorWeb => setDraft(d => ({ ...d, mirrorWeb }))} />
             {/* ── maintenance ── */}
             <Section
               title="شاشة الصيانة"

@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Loader2, Monitor, Moon, Smartphone, Sun } from 'lucide-react';
+import AppHomePreview from '@/components/preview/AppHomePreview';
+import { useAppControlAdmin } from '@/hooks/useAppControl';
+import { useHomeLayoutRows } from '@/hooks/useHomeShelves';
+import { DEFAULT_APP_CONTROL } from '@/lib/appControl';
+import { mergePhoneRows, resolveHomeBlocks } from '@/lib/homeBlocks';
 import { useCountries } from '@/hooks/useSettings';
 import { fromLocalInput } from '@/lib/homeBlockDraft';
 import {
@@ -48,6 +53,11 @@ export default function HomePreview({ channel, blocks, extraRows, focus, nameOf,
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [at, setAt] = useState('');
   const isApp = channel === 'app';
+  const control = useAppControlAdmin();
+  const webRows = useHomeLayoutRows('web');
+  const effectiveRows = mergePhoneRows(webRows.data ?? [], rowsFor(blocks), control.data?.control.mirrorWeb === true);
+  const effectiveBlocks = resolveHomeBlocks(effectiveRows, 'app').filter(b => !(b.std === 'ebook-library' && effectiveRows.some(r => r.kind === 'library-tile' && r.visible !== false)));
+  effectiveBlocks.sort((a, b) => Number(a.std === 'all-books') - Number(b.std === 'all-books'));
   const atIso = fromLocalInput(at);
 
   return (
@@ -92,7 +102,7 @@ export default function HomePreview({ channel, blocks, extraRows, focus, nameOf,
         </div>
       </div>
       {isApp
-        ? <AppSketch blocks={blocks} at={atIso} nameOf={nameOf} />
+        ? <><AppHomePreview rows={effectiveRows} control={control.data?.control ?? DEFAULT_APP_CONTROL} /><AppSketch blocks={effectiveBlocks} at={atIso} nameOf={nameOf} /></>
         : <WebFrame device={device} blocks={blocks} extraRows={extraRows} focus={focus} country={country} at={atIso} theme={theme} />}
     </aside>
   );
@@ -191,7 +201,7 @@ const BAND = { none: 'bg-transparent', soft: 'bg-gray-100', mint: 'bg-emerald-50
 
 function AppSketch({ blocks, at, nameOf }: { blocks: HomeBlock[]; at: string | null; nameOf: (block: HomeBlock) => string }) {
   const now = at ? new Date(at) : new Date();
-  const ctx = { now, country: null, device: null } as const;
+  const ctx = { now, country: 'EG', device: 'mobile' } as const;
   // The app always draws «جميع الكتب» (the whole-catalogue grid) last, wherever it sits in the list.
   const shown = [...blocks.filter((b) => b.std !== 'all-books'), ...blocks.filter((b) => b.std === 'all-books')]
     .map((block) => ({ block, status: blockStatus(block, ctx) }));
@@ -224,6 +234,7 @@ function AppSketch({ blocks, at, nameOf }: { blocks: HomeBlock[]; at: string | n
     }
     if (block.std === 'categories') return <p className="text-[11px] text-gray-500 text-center py-1">{blockDefaults('categories', 'app').title}: {block.limit ?? blockDefaults('categories', 'app').limit} رفوف تلقائية</p>;
     if (block.std === 'all-books') return <div className="space-y-2"><p className="text-xs font-bold text-gray-800">{name}</p>{tiles(4, 'grid-cols-2')}</div>;
+    if (block.kind === 'library-tile') return <div className="rounded-lg bg-sky-100 text-sky-800 text-xs font-bold px-3 py-3">{block.title ?? 'المكتبة الإلكترونية'}</div>;
     if (block.std === 'ebook-library') return <div className="rounded-lg bg-sky-100 text-sky-800 text-xs font-bold px-3 py-3">{block.title ?? BLOCK_META['ebook-library'].label}</div>;
     if (block.std === 'intro-videos') return <div className="space-y-2"><p className="text-xs font-bold text-gray-800">{name}</p><div className="grid grid-cols-2 gap-1.5"><div className="aspect-video rounded-md bg-gray-300" /><div className="aspect-video rounded-md bg-gray-300" /></div></div>;
     if (block.std === 'features') return <div className="grid grid-cols-2 gap-1.5">{[0, 1, 2, 3].map((i) => <div key={i} className="h-7 rounded-md bg-gray-200" />)}</div>;

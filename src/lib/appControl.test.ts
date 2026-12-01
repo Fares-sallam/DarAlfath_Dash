@@ -11,7 +11,7 @@ const ctx = (over = {}) => ({ now: NOW, platform: 'ios', lastShownAt: null as nu
 describe('nothing saved means nothing is on', () => {
   it('missing, empty or rubbish', () => {
     for (const raw of [null, undefined, {}, [], 'x', 5, { maintenance: 'x', update_policy: [], popup: 7 }]) {
-      expect(resolveAppControl(raw)).toEqual(DEFAULT_APP_CONTROL);
+      expect(resolveAppControl(raw)).toEqual({ ...DEFAULT_APP_CONTROL, mirrorWeb: false });
     }
     expect(isDefaultAppControl(DEFAULT_APP_CONTROL)).toBe(true);
     const c = DEFAULT_APP_CONTROL;

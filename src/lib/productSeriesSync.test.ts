@@ -15,7 +15,7 @@ function fakeClient(rows: Row[]) {
       let cols = '';
       let insertRows: Row[] = [];
 
-      const api: any = {
+      const api = {
         select(c: string) { mode = 'select'; cols = c; return api; },
         delete() { mode = 'delete'; return api; },
         insert(r: Row[]) { mode = 'insert'; insertRows = r; return api; },
@@ -37,7 +37,7 @@ function fakeClient(rows: Row[]) {
             }
             return Promise.resolve({ data: null, error: null }).then(resolve);
           }
-          const matched = rows.filter((r) => Object.entries(filters).every(([k, v]) => k.endsWith(':in') || (r as any)[k] === v));
+          const matched = rows.filter((r) => Object.entries(filters).every(([k, v]) => k.endsWith(':in') || (r as unknown as Record<string, unknown>)[k] === v));
           const data = cols === 'series_id'
             ? matched.map((r) => ({ series_id: r.series_id }))
             : [...matched].sort((a, b) => b.sort_order - a.sort_order).slice(0, 1).map((r) => ({ sort_order: r.sort_order }));
@@ -48,7 +48,7 @@ function fakeClient(rows: Row[]) {
       return api;
     },
   };
-  return { client: client as any, calls };
+  return { client: client as unknown as Parameters<typeof syncProductSeries>[0], calls };
 }
 
 describe('syncProductSeries', () => {

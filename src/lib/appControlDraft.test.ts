@@ -3,6 +3,7 @@ import { DEFAULT_APP_CONTROL, resolveAppControl, type AppControl } from './appCo
 import { appControlProblems, maintenanceOff, minimumReleaseProblems, raisesMinimum, withCampaign } from './appControlDraft';
 
 const draft = (over: Partial<{ maintenance: object; update: object; popup: object }> = {}): AppControl => ({
+  mirrorWeb: DEFAULT_APP_CONTROL.mirrorWeb,
   maintenance: { ...DEFAULT_APP_CONTROL.maintenance, ...(over.maintenance ?? {}) },
   update: { ...DEFAULT_APP_CONTROL.update, ...(over.update ?? {}) },
   popup: { ...DEFAULT_APP_CONTROL.popup, ...(over.popup ?? {}) },

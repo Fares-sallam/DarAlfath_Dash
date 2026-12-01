@@ -5,6 +5,7 @@
  *
  * The messages are plain objects; the website and the app each read them through their own whitelists.
  */
+import type { HomeLayoutRow } from '@/lib/homeBlocks';
 import type { AppControl } from '@/lib/appControl';
 import type { StorefrontAppearance } from '@/lib/appearance';
 import type { DisplaySettings } from '@/lib/displaySettings';
@@ -104,6 +105,7 @@ export type AppNotice = 'maintenance' | 'update-required' | 'update-offer' | 'po
 export type AppPlatform = 'ios' | 'android';
 
 export interface AppPreviewMessage {
+  homeRows?: HomeLayoutRow[];
   type: typeof APP_PREVIEW_MESSAGE;
   display: DisplaySettings | null;
   control: AppControl | null;
@@ -122,6 +124,7 @@ export function appRouteFor(screen: AppScreen, bookId: string | null): string {
 }
 
 export interface AppPreviewInput {
+  homeRows?: HomeLayoutRow[];
   display?: DisplaySettings | null;
   control?: AppControl | null;
   notice?: AppNotice | null;
@@ -135,6 +138,7 @@ export interface AppPreviewInput {
 export function buildAppMessage(input: AppPreviewInput): AppPreviewMessage {
   return {
     type: APP_PREVIEW_MESSAGE,
+    ...(input.homeRows ? { homeRows: input.homeRows } : {}),
     display: input.display ?? null,
     control: input.control ?? null,
     notice: input.notice ?? null,

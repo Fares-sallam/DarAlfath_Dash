@@ -410,7 +410,7 @@ describe('the offers banner block', () => {
     expect(odd.dark).toEqual(BANNER_PALETTES.light.dark);
     // written back, with the dark set mirroring the light one when «same»
     const written = offersBannerConfig({ ...DEFAULT_OFFERS_BANNER, colors: { same: true, light, dark } });
-    expect((written.banner as any).colors).toEqual({ same: true, light, dark: light });
+    expect((written.banner as Record<string, unknown>).colors).toEqual({ same: true, light, dark: light });
     expect(offersBannerConfig(DEFAULT_OFFERS_BANNER)).not.toHaveProperty('banner.colors');
   });
 

@@ -72,6 +72,7 @@ export interface PopupSettings {
 }
 
 export interface AppControl {
+  mirrorWeb: boolean;
   maintenance: MaintenanceSettings;
   update: UpdateSettings;
   popup: PopupSettings;
@@ -87,6 +88,7 @@ export const DEFAULT_UPDATE_MESSAGE = 'فيه نسخة أحدث من التطب�
 export const DEFAULT_UPDATE_MESSAGE_EN = 'A newer version of the app is available. Please update to continue.';
 
 export const DEFAULT_APP_CONTROL: AppControl = {
+  mirrorWeb: true,
   maintenance: { enabled: false, title: '', message: '', titleEn: '', messageEn: '', startsAt: null, endsAt: null },
   update: {
     publishedBuild: { ios: null, android: null },
@@ -114,7 +116,7 @@ export const DEFAULT_APP_CONTROL: AppControl = {
   },
 };
 
-export const APP_CONTROL_COLUMNS = 'maintenance, update_policy, popup';
+export const APP_CONTROL_COLUMNS = 'maintenance, update_policy, popup, mirror_web';
 
 export const TITLE_MAX = 80;
 export const MESSAGE_MAX = 400;
@@ -190,6 +192,7 @@ export function resolveAppControl(raw: unknown): AppControl {
   const store = isObject(u.storeUrl) ? u.storeUrl : {};
 
   return {
+    mirrorWeb: r.mirror_web === true,
     maintenance: {
       enabled: m.enabled === true,
       title: cleanText(m.title, TITLE_MAX),
@@ -228,12 +231,12 @@ export function resolveAppControl(raw: unknown): AppControl {
 
 /** The row to save: the same shape, already resolved, so what reaches the database is always clean. */
 export function appControlToRow(control: AppControl) {
-  const clean = resolveAppControl({ maintenance: control.maintenance, update_policy: control.update, popup: control.popup });
-  return { id: 1, maintenance: clean.maintenance, update_policy: clean.update, popup: clean.popup };
+  const clean = resolveAppControl({ maintenance: control.maintenance, update_policy: control.update, popup: control.popup, mirror_web: control.mirrorWeb });
+  return { id: 1, maintenance: clean.maintenance, update_policy: clean.update, popup: clean.popup, mirror_web: clean.mirrorWeb };
 }
 
 export const isDefaultAppControl = (control: AppControl): boolean =>
-  JSON.stringify(resolveAppControl({ maintenance: control.maintenance, update_policy: control.update, popup: control.popup })) === JSON.stringify(DEFAULT_APP_CONTROL);
+  JSON.stringify(resolveAppControl(appControlToRow(control))) === JSON.stringify(DEFAULT_APP_CONTROL);
 
 // ── Deciding what the app does ───────────────────────────────────────────────
 

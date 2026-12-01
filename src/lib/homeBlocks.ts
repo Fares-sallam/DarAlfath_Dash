@@ -821,3 +821,26 @@ export const hasCustomLook = (config: Record<string, unknown> | null | undefined
   const l = lookOf(config);
   return l.layout !== 'rail' || l.background !== 'none' || l.divider !== 'auto' || l.linkLabel !== null || l.linkHidden || l.linkUrl !== null;
 };
+// Phone layout composition is shared with the native app; never mutates saved rows.
+export interface PhoneLayoutRow {
+  section_key: string; kind: string; sort_order: number | null;
+  visible: boolean | null; devices?: string | null; countries?: string[] | null;
+}
+export const phoneLayoutCacheKey = (channel: 'web' | 'app'): string => `home-layout-${channel}`;
+
+export function mergePhoneRows<T extends PhoneLayoutRow>(web: readonly T[], app: readonly T[], mirror: boolean): T[] {
+  if (!mirror || web.length === 0) return [...app];
+  const ordered = (rows: readonly T[]) => [...rows].sort((a, b) =>
+    (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.section_key.localeCompare(b.section_key));
+  // Keep unavailable rows, but mark them hidden: the resolver must not re-add a filtered standard block.
+  const merged: T[] = ordered(web).filter(r => !['all-books', 'ebook-library', 'page-strip'].includes(r.kind))
+    .map(r => ({ ...r, visible: r.visible !== false && r.devices !== 'desktop' &&
+      (!r.countries?.length || r.countries.includes('EG')) }));
+  const hasLibrary = merged.some(r => r.kind === 'library-tile' && r.visible !== false);
+  for (const [index, row] of ordered(app).entries()) {
+    if (row.section_key !== 'all-books' && (row.section_key !== 'ebook-library' || hasLibrary)) continue;
+    merged.splice(Math.min(index, merged.length), 0, { ...row });
+  }
+  return [...merged.filter(r => r.section_key !== 'all-books'), ...merged.filter(r => r.section_key === 'all-books')]
+    .map((r, i) => ({ ...r, sort_order: i }));
+}

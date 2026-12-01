@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALWAYS, BLOCK_DEFAULTS, BLOCK_KEYS, BOOK_RELATED_KEY, blockDefaults, blockProblem, blockStatus, blockText, bookShelfIds, configFor, copyLayout,
-  DEFAULT_LOOK, DEFAULT_TILE, LIBRARY_TILE_KIND, filterSourceOf, hasCustomLook, hasHomeLayout, isTileColor, lookFieldsFor, lookOf, normalizeLook, withLook, pageStripOf, promoOf, resolveHomeBlocks, rowsFor, scheduleState, tileColorCss, tileConfig, tileContrast, tileOf, windowOf, type HomeBlock, type HomeLayoutRow, type LiveContext,
+  DEFAULT_LOOK, DEFAULT_OFFERS_BANNER, DEFAULT_TILE, LIBRARY_TILE_KIND, OFFERS_BANNER_KIND, bannerOfferIds, offersBannerConfig, offersBannerOf, filterSourceOf, hasCustomLook, hasHomeLayout, isTileColor, lookFieldsFor, lookOf, normalizeLook, withLook, pageStripOf, promoOf, resolveHomeBlocks, rowsFor, scheduleState, tileColorCss, tileConfig, tileContrast, tileOf, windowOf, type HomeBlock, type HomeLayoutRow, type LiveContext,
 } from './homeBlocks';
 
 const row = (key: string, order: number, over: Partial<HomeLayoutRow> = {}): HomeLayoutRow => ({
@@ -361,5 +361,52 @@ describe('the e-library tile', () => {
     expect(tileContrast('white', 'navy')).toBeGreaterThan(8);
     expect(tileContrast('mint', 'white')).toBeLessThan(1.5);
     expect(tileContrast('text', 'navy')).toBeNull();
+  });
+});
+
+describe('the offers banner block', () => {
+  const ID1 = '11111111-1111-1111-1111-111111111111';
+  const ID2 = '22222222-2222-2222-2222-222222222222';
+  const base = { kind: OFFERS_BANNER_KIND as typeof OFFERS_BANNER_KIND, title: null as string | null, subtitle: null as string | null, nodeId: null, window: { startsAt: null, endsAt: null, countries: null, devices: 'all' as const } };
+
+  it('reads the standard settings from a row with none, and ignores anything unreadable', () => {
+    expect(offersBannerOf(null)).toEqual(DEFAULT_OFFERS_BANNER);
+    expect(offersBannerOf({ banner: 'nonsense' })).toEqual(DEFAULT_OFFERS_BANNER);
+    expect(offersBannerOf({ banner: { source: 'x', tone: 'neon', countdown: 'yes', offer_ids: 'nope' } })).toEqual(DEFAULT_OFFERS_BANNER);
+  });
+
+  it('writes every choice and reads it back the same', () => {
+    const settings = { source: 'picked' as const, offerIds: [ID2, ID1], countdown: false, booksCount: false, showAllLink: false, buttonLabel: 'اشتري الآن', tone: 'dark' as const };
+    const config = offersBannerConfig(settings);
+    expect(config).toEqual({ banner: { source: 'picked', offer_ids: [ID2, ID1], countdown: false, books_count: false, show_all_link: false, tone: 'dark', button_label: 'اشتري الآن' } });
+    expect(offersBannerOf(config)).toEqual(settings);
+    // picked offers are only written for a picked banner, and an empty button word is not written
+    expect(offersBannerConfig({ ...DEFAULT_OFFERS_BANNER, offerIds: [ID1] })).toEqual({ banner: { source: 'all', countdown: true, books_count: true, show_all_link: true, tone: 'brand' } });
+    expect(configFor(OFFERS_BANNER_KIND, { banner: settings })).toEqual(config);
+  });
+
+  it('keeps only well-formed offer ids, once each, at most twelve', () => {
+    expect(bannerOfferIds([ID1, 'bad', ID1.toUpperCase(), 5, ID2])).toEqual([ID1, ID2]);
+    const many = Array.from({ length: 20 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    expect(bannerOfferIds(many)).toHaveLength(12);
+    expect(bannerOfferIds(undefined)).toEqual([]);
+  });
+
+  it('a picked banner needs an offer; the words have limits; a banner with everything standard is fine', () => {
+    expect(blockProblem({ ...base, config: configFor(OFFERS_BANNER_KIND, {}) })).toBeNull();
+    expect(blockProblem({ ...base, config: { banner: { source: 'picked' } } })).toMatch(/عرض واحد/);
+    expect(blockProblem({ ...base, config: { banner: { source: 'picked', offer_ids: [ID1] } } })).toBeNull();
+    expect(blockProblem({ ...base, title: 'ع'.repeat(81), config: {} })).toMatch(/العنوان/);
+    expect(blockProblem({ ...base, subtitle: 'ع'.repeat(201), config: {} })).toMatch(/السطر/);
+  });
+
+  it('is a website block: it is part of the layout, never copied to the app, and has a band and a divider', () => {
+    const rows: HomeLayoutRow[] = [row('departments', 0), { section_key: 'block:b1', kind: OFFERS_BANNER_KIND, node_id: null, title_ar: null, subtitle_ar: null, item_limit: 3, visible: true, sort_order: 1, config: offersBannerConfig(DEFAULT_OFFERS_BANNER) }];
+    const blocks = resolveHomeBlocks(rows);
+    const banner = blocks.find((b) => b.kind === OFFERS_BANNER_KIND);
+    expect(banner).toMatchObject({ key: 'block:b1', std: null, limit: 3, saved: true });
+    expect(rowsFor(blocks).find((r) => r.section_key === 'block:b1')).toMatchObject({ kind: OFFERS_BANNER_KIND, item_limit: 3, config: { banner: { source: 'all' } } });
+    expect(copyLayout(rows, [], 'web', 'app').rows.some((r) => r.section_key === 'block:b1')).toBe(false);
+    expect(lookFieldsFor({ std: null, kind: OFFERS_BANNER_KIND }, 'web')).toEqual(['background', 'divider']);
   });
 });

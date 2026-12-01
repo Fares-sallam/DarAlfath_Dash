@@ -5,13 +5,15 @@ import { ImageSlot } from '@/components/promo/PromoCardsSection';
 import { useBookTitles } from '@/hooks/useHomeShelves';
 import { useBookSearch, uploadHomeBlockImage } from '@/hooks/usePromoCards';
 import { useCountries } from '@/hooks/useSettings';
+import { useDiscountOffers } from '@/hooks/useDiscountOffers';
+import { offerHeadline, offerStatus, OFFER_STATUS_LABELS } from '@/lib/discountOffers';
 import { fieldsFor, type BlockDraft } from '@/lib/homeBlockDraft';
 import {
   BACKGROUND_LABELS, BOOK_SHELF_KIND, CUSTOM_META, DIVIDER_LABELS, FILTER_SHELF_KIND, FILTER_SOURCES, LAYOUT_LABELS, MAX_LINK_LABEL, MAX_PICKED_BOOKS,
-  LIBRARY_TILE_KIND, MAX_TILE_SUBTITLE, MAX_TILE_TITLE, PROMO_KIND, PROMO_TONES, TILE_ALIGNS, TILE_COLORS, TILE_DEFAULT_SUBTITLE, TILE_DEFAULT_TITLE, TILE_FONTS,
+  BANNER_DEFAULT_BUTTON, BANNER_SOURCES, LIBRARY_TILE_KIND, MAX_BANNER_BUTTON, MAX_BANNER_OFFERS, MAX_BANNER_SUBTITLE, MAX_BANNER_TITLE, OFFERS_BANNER_DEFAULT_LIMIT, OFFERS_BANNER_DEFAULT_SUBTITLE, OFFERS_BANNER_DEFAULT_TITLE, OFFERS_BANNER_KIND, OFFERS_PAGE, MAX_TILE_SUBTITLE, MAX_TILE_TITLE, PROMO_KIND, PROMO_TONES, TILE_ALIGNS, TILE_COLORS, TILE_DEFAULT_SUBTITLE, TILE_DEFAULT_TITLE, TILE_FONTS,
   TILE_ICONS, TILE_ICON_SIDES, TILE_SHAPES, TILE_SIZES, TILE_WEIGHTS, DEFAULT_TILE, blockDefaults, isTileColor, lookFieldsFor, tileContrast,
   type TileAlign, type TileFont, type TileIconKind, type TileIconSide, type TileShape, type TileSettings, type TileSize, type TileWeight,
-  type BlockBackground, type BlockLook, type Devices, type DividerMode, type FilterSource, type HomeChannel, type PromoTone, type ShelfLayout,
+  type BannerSource, type OffersBannerSettings, type BlockBackground, type BlockLook, type Devices, type DividerMode, type FilterSource, type HomeChannel, type PromoTone, type ShelfLayout,
 } from '@/lib/homeBlocks';
 import { reorderRelative, stepInList } from '@/lib/dragSort';
 import { SHELF_KIND } from '@/lib/homeShelves';
@@ -36,7 +38,7 @@ interface Props {
 const heading = (draft: BlockDraft) => {
   if (draft.std) return null;
   if (draft.kind === SHELF_KIND) return 'رف تصنيف';
-  if (draft.kind === BOOK_SHELF_KIND || draft.kind === FILTER_SHELF_KIND || draft.kind === PROMO_KIND || draft.kind === LIBRARY_TILE_KIND) return CUSTOM_META[draft.kind].label;
+  if (draft.kind === BOOK_SHELF_KIND || draft.kind === FILTER_SHELF_KIND || draft.kind === PROMO_KIND || draft.kind === LIBRARY_TILE_KIND || draft.kind === OFFERS_BANNER_KIND) return CUSTOM_META[draft.kind].label;
   return null;
 };
 
@@ -53,9 +55,10 @@ export default function HomeBlockForm({ channel, draft, onChange, nodes, problem
   const titleHint = defaults?.title
     ?? (draft.kind === BOOK_SHELF_KIND ? 'كتب مختارة'
       : draft.kind === FILTER_SHELF_KIND ? FILTER_SOURCES[draft.source].title
-        : draft.kind === PROMO_KIND ? 'العنوان' : draft.kind === LIBRARY_TILE_KIND ? TILE_DEFAULT_TITLE : scopeName ?? 'لو فاضي بنكتب اسم التصنيف');
-  const limitLabel = defaults?.limitLabel ?? 'عدد الكتب';
-  const limitHint = defaults?.limit != null ? String(defaults.limit) : draft.kind === FILTER_SHELF_KIND ? '12' : 'الكل';
+        : draft.kind === PROMO_KIND ? 'العنوان' : draft.kind === LIBRARY_TILE_KIND ? TILE_DEFAULT_TITLE : draft.kind === OFFERS_BANNER_KIND ? OFFERS_BANNER_DEFAULT_TITLE : scopeName ?? 'لو فاضي بنكتب اسم التصنيف');
+  const isBanner = draft.kind === OFFERS_BANNER_KIND;
+  const limitLabel = defaults?.limitLabel ?? (isBanner ? 'عدد العروض' : 'عدد الكتب');
+  const limitHint = defaults?.limit != null ? String(defaults.limit) : draft.kind === FILTER_SHELF_KIND ? '12' : isBanner ? String(OFFERS_BANNER_DEFAULT_LIMIT) : 'الكل';
   const isPromo = draft.kind === PROMO_KIND;
   const isTile = draft.kind === LIBRARY_TILE_KIND;
 
@@ -95,14 +98,14 @@ export default function HomeBlockForm({ channel, draft, onChange, nodes, problem
         {fields.includes('title') && (
           <label className={`block ${fields.includes('subtitle') && !isPromo ? '' : 'md:col-span-2'}`}>
             <span className="block text-sm font-semibold text-gray-700 mb-1.5">{isPromo ? 'العنوان' : 'العنوان (اختياري)'}</span>
-            <input value={draft.title} onChange={(e) => set({ title: e.target.value })} className="input-field" maxLength={isPromo ? 120 : isTile ? MAX_TILE_TITLE : 80} placeholder={titleHint} data-testid="shelf-title" />
+            <input value={draft.title} onChange={(e) => set({ title: e.target.value })} className="input-field" maxLength={isPromo ? 120 : isTile ? MAX_TILE_TITLE : isBanner ? MAX_BANNER_TITLE : 80} placeholder={titleHint} data-testid="shelf-title" />
           </label>
         )}
         {fields.includes('subtitle') && !isPromo && (
           <label className="block">
             <span className="block text-sm font-semibold text-gray-700 mb-1.5">السطر تحت العنوان (اختياري)</span>
-            <input value={draft.subtitle} onChange={(e) => set({ subtitle: e.target.value })} className="input-field" maxLength={isTile ? MAX_TILE_SUBTITLE : 120}
-              placeholder={defaults?.subtitle ?? (draft.kind === FILTER_SHELF_KIND ? FILTER_SOURCES[draft.source].subtitle : isTile ? TILE_DEFAULT_SUBTITLE : 'لو فاضي بنكتب سطر جاهز')} data-testid="shelf-subtitle" />
+            <input value={draft.subtitle} onChange={(e) => set({ subtitle: e.target.value })} className="input-field" maxLength={isTile ? MAX_TILE_SUBTITLE : isBanner ? MAX_BANNER_SUBTITLE : 120}
+              placeholder={defaults?.subtitle ?? (draft.kind === FILTER_SHELF_KIND ? FILTER_SOURCES[draft.source].subtitle : isTile ? TILE_DEFAULT_SUBTITLE : isBanner ? OFFERS_BANNER_DEFAULT_SUBTITLE : 'لو فاضي بنكتب سطر جاهز')} data-testid="shelf-subtitle" />
           </label>
         )}
         {fields.includes('limit') && (
@@ -150,6 +153,8 @@ export default function HomeBlockForm({ channel, draft, onChange, nodes, problem
 
       {isTile && <TileFields tile={draft.tile} onChange={(tile) => set({ tile })} />}
 
+      {isBanner && <OffersBannerFields banner={draft.banner} onChange={(banner) => set({ banner })} />}
+
       <LookFields channel={channel} draft={draft} onChange={(look) => set({ look })} />
 
       <WindowFields channel={channel} draft={draft} onChange={set} />
@@ -162,6 +167,105 @@ export default function HomeBlockForm({ channel, draft, onChange, nodes, problem
         <button type="button" onClick={onCancel} className="btn-secondary">إلغاء</button>
       </div>
     </div>
+  );
+}
+
+/**
+ * The offers banner's own settings: which offers (all that are on, or the ones picked and put in order), what each card shows (the
+ * countdown, the number of books), the button's words, the colour and the link to the page of every offer. How many cards is the
+ * block's «عدد العروض» above.
+ */
+function OffersBannerFields({ banner, onChange }: { banner: OffersBannerSettings; onChange: (next: OffersBannerSettings) => void }) {
+  const { data: offers = [], error } = useDiscountOffers();
+  const set = (patch: Partial<OffersBannerSettings>) => onChange({ ...banner, ...patch });
+  const now = new Date();
+  const picked = banner.offerIds;
+  const toggle = (id: string) => set({ offerIds: picked.includes(id) ? picked.filter((x) => x !== id) : picked.length >= MAX_BANNER_OFFERS ? picked : [...picked, id] });
+  const move = (id: string, dir: -1 | 1) => { const next = stepInList(picked, id, dir); if (next) set({ offerIds: next }); };
+  const byId = new Map(offers.map((o) => [o.id, o]));
+  return (
+    <fieldset className="rounded-xl border border-gray-200 bg-white p-4 space-y-4" data-testid="banner-fields">
+      <legend className="px-2 text-sm font-bold text-gray-700">إعدادات البانر</legend>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <label className="block md:col-span-2">
+          <span className="block text-sm font-semibold text-gray-700 mb-1.5">يعرض إيه؟</span>
+          <select value={banner.source} onChange={(e) => set({ source: e.target.value as BannerSource })} className="input-field" data-testid="banner-source">
+            {(Object.keys(BANNER_SOURCES) as BannerSource[]).map((k) => <option key={k} value={k}>{BANNER_SOURCES[k]}</option>)}
+          </select>
+          <span className="block text-xs text-gray-400 mt-1">
+            {banner.source === 'all' ? 'أي عرض يبدأ بيظهر لوحده، واللي ينتهي بيختفي لوحده. لو مفيش عروض البانر كله بيختفي.' : 'بيظهر من اللي اخترته بس، وبالترتيب اللي حددته، لحد ما العرض نفسه يكون شغّال.'}
+          </span>
+        </label>
+        <label className="block">
+          <span className="block text-sm font-semibold text-gray-700 mb-1.5">اللون</span>
+          <select value={banner.tone} onChange={(e) => set({ tone: e.target.value as PromoTone })} className="input-field" data-testid="banner-tone">
+            {(Object.keys(PROMO_TONES) as PromoTone[]).map((t) => <option key={t} value={t}>{PROMO_TONES[t]}</option>)}
+          </select>
+        </label>
+      </div>
+
+      {banner.source === 'picked' && (
+        <div className="rounded-xl border border-gray-100 p-3 space-y-2" data-testid="banner-picker">
+          <div className="flex items-center justify-between text-xs text-gray-500">
+            <span className="font-semibold text-gray-700">العروض</span>
+            <span>{picked.length} من {MAX_BANNER_OFFERS}</span>
+          </div>
+          {error && <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2" data-testid="banner-offers-error">مش قادر أقرا العروض دلوقتي (ممكن جداولها لسه ما اتفعّلتش).</p>}
+          {!error && offers.length === 0 && <p className="text-sm text-gray-400" data-testid="banner-offers-empty">لسه مفيش عروض. اعملها من «إدارة الكوبونات والخصم».</p>}
+          <ul className="divide-y divide-gray-50 rounded-lg border border-gray-100 max-h-56 overflow-auto">
+            {offers.map((o) => {
+              const on = picked.includes(o.id);
+              const st = offerStatus(o, now);
+              return (
+                <li key={o.id} className="flex items-center gap-3 px-3 py-2 text-sm" data-testid="banner-offer-row">
+                  <input type="checkbox" className="accent-blue-600" checked={on} onChange={() => toggle(o.id)} aria-label={`اختيار ${o.name}`} data-testid={`banner-offer-${o.id}`} />
+                  <span className="flex-1 min-w-0 truncate"><b className="text-gray-800">{o.name}</b> <span className="text-xs text-gray-400">· {offerHeadline(o)}</span></span>
+                  <span className={`text-[11px] rounded-full px-2 py-0.5 ${st === 'running' ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500'}`}>{OFFER_STATUS_LABELS[st]}</span>
+                </li>
+              );
+            })}
+          </ul>
+          {picked.length > 0 && (
+            <ol className="divide-y divide-gray-50 rounded-lg border border-gray-100" data-testid="banner-chosen">
+              {picked.map((id, i) => {
+                const o = byId.get(id);
+                return (
+                  <li key={id} className="flex items-center gap-2 px-3 py-2 text-sm" data-testid="banner-chosen-row">
+                    <span className="w-5 text-xs text-gray-400 text-center">{i + 1}</span>
+                    <span className={`flex-1 min-w-0 truncate ${o ? 'text-gray-800' : 'text-gray-400'}`}>{o?.name ?? 'عرض اتحذف'}</span>
+                    <button type="button" onClick={() => move(id, -1)} disabled={i === 0} className="px-2 py-0.5 rounded-lg hover:bg-gray-100 disabled:opacity-30" aria-label="لفوق" data-testid={`banner-up-${id}`}>↑</button>
+                    <button type="button" onClick={() => move(id, 1)} disabled={i === picked.length - 1} className="px-2 py-0.5 rounded-lg hover:bg-gray-100 disabled:opacity-30" aria-label="لتحت" data-testid={`banner-down-${id}`}>↓</button>
+                    <button type="button" onClick={() => toggle(id)} className="p-1 rounded-lg hover:bg-red-100 text-red-500" aria-label={`شيل ${o?.name ?? 'العرض'}`}><X size={14} /></button>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <label className="flex items-center gap-2 text-sm text-gray-700 rounded-lg border border-gray-200 px-3 py-2 cursor-pointer">
+          <input type="checkbox" className="accent-blue-600" checked={banner.countdown} onChange={(e) => set({ countdown: e.target.checked })} data-testid="banner-countdown" />
+          يعرض كام فاضل على العرض
+        </label>
+        <label className="flex items-center gap-2 text-sm text-gray-700 rounded-lg border border-gray-200 px-3 py-2 cursor-pointer">
+          <input type="checkbox" className="accent-blue-600" checked={banner.booksCount} onChange={(e) => set({ booksCount: e.target.checked })} data-testid="banner-books-count" />
+          يعرض عدد الكتب
+        </label>
+        <label className="flex items-center gap-2 text-sm text-gray-700 rounded-lg border border-gray-200 px-3 py-2 cursor-pointer">
+          <input type="checkbox" className="accent-blue-600" checked={banner.showAllLink} onChange={(e) => set({ showAllLink: e.target.checked })} data-testid="banner-all-link" />
+          رابط «كل العروض» جنب العنوان
+        </label>
+      </div>
+
+      <label className="block md:w-1/3">
+        <span className="block text-sm font-semibold text-gray-700 mb-1.5">كلمة الزر</span>
+        <input value={banner.buttonLabel ?? ''} onChange={(e) => set({ buttonLabel: e.target.value || null })} maxLength={MAX_BANNER_BUTTON} className="input-field" placeholder={BANNER_DEFAULT_BUTTON} data-testid="banner-button" />
+      </label>
+      <p className="text-xs text-gray-400">كل كارت بيفتح صفحة العروض ({OFFERS_PAGE}) على العرض ده. عدد الكروت من «عدد العروض» فوق (لحد {MAX_BANNER_OFFERS}).</p>
+    </fieldset>
   );
 }
 

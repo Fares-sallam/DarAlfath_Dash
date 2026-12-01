@@ -25,6 +25,7 @@ const SHELF_LABELS: Record<string, string> = {
   'ebook-library': 'المكتبة الإلكترونية',
   'intro-videos': 'فيديوهات «من الدار»',
   features: 'مربعات أعلى الفوتر',
+  'all-books': 'جميع الكتب (شبكة آخر التطبيق)',
 };
 
 type Channel = 'web' | 'app';

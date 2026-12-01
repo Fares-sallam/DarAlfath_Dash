@@ -9,13 +9,15 @@ import { HOME_SECTION_KEYS, type HomeSectionKey } from '@/lib/appearance';
 import { SHELF_KIND } from '@/lib/homeShelves';
 
 export type HomeChannel = 'web' | 'app';
-/** A standard block: the website's seven, and the app's «المكتبة الإلكترونية» card. */
-export type HomeBlockKey = HomeSectionKey | 'ebook-library';
+/** A standard block: the website's seven, and two of the app's: the «المكتبة الإلكترونية» card and the «جميع الكتب» grid. */
+export type HomeBlockKey = HomeSectionKey | 'ebook-library' | 'all-books';
 
 /** The standard blocks of each channel, in the order the page had before this was adjustable. */
 export const BLOCK_KEYS: Record<HomeChannel, HomeBlockKey[]> = {
   web: HOME_SECTION_KEYS,
-  app: ['departments', 'best-sellers', 'new-arrivals', 'offers', 'ebook-library', 'categories', 'intro-videos', 'features'],
+  // «all-books» (the whole catalogue as a grid, always the last thing on the app's screen) is only switched on or off, dated and
+  // titled here: its place in the list changes nothing, the app always draws it last.
+  app: ['departments', 'best-sellers', 'new-arrivals', 'offers', 'ebook-library', 'categories', 'intro-videos', 'features', 'all-books'],
 };
 
 export const PAGE_STRIP_KIND = 'page-strip';
@@ -53,6 +55,7 @@ export const BLOCK_DEFAULTS: Record<HomeBlockKey, BlockDefaults> = {
   'ebook-library': { title: 'المكتبة الإلكترونية', subtitle: 'كتب إلكترونية تقرأها فورًا على جوالك', limit: null, editable: ['title', 'subtitle'] },
   'intro-videos': { title: 'فيديوهات تعريفية', subtitle: 'مقاطع مختارة من دار الفتح', limit: null, editable: ['title', 'subtitle'] },
   features: { title: 'مربعات المزايا', subtitle: null, limit: null, editable: [] },
+  'all-books': { title: 'جميع الكتب', subtitle: null, limit: null, editable: ['title'] },
 };
 
 /** What a standard block is called and does, for the dashboard's list. */
@@ -65,6 +68,7 @@ export const BLOCK_META: Record<HomeBlockKey, { label: string; hint: string }> =
   categories: { label: 'صفوف التصنيفات التلقائية', hint: 'صف لكل تصنيف من أول التصنيفات (بتسكت لما تختار رفوف بنفسك)' },
   'intro-videos': { label: 'فيديوهات «من الدار»', hint: 'المقاطع التعريفية' },
   features: { label: 'مربعات المزايا', hint: 'الشحن والدفع والضمان' },
+  'all-books': { label: 'جميع الكتب (آخر الصفحة)', hint: 'كل كتب المتجر في شبكة أسفل التطبيق. اقفلها لو عايز التطبيق يعرض التصنيفات والسلاسل بس. ترتيبها ثابت: دايمًا في الآخر. بتشتغل في نسخة التطبيق الأحدث بس' },
 };
 
 /** The standard text and count of a block in a channel (the app draws four automatic category shelves, the website three). */
@@ -576,7 +580,7 @@ export type LookField = 'layout' | 'background' | 'divider' | 'link' | 'linkText
  */
 export function lookFieldsFor(block: Pick<HomeBlock, 'std' | 'kind'>, channel: HomeChannel): LookField[] {
   let fields: LookField[];
-  if (block.std === 'departments' || block.std === 'ebook-library') fields = [];
+  if (block.std === 'departments' || block.std === 'ebook-library' || block.std === 'all-books') fields = [];
   else if (block.std === 'categories') fields = ['layout', 'background', 'divider', 'linkText'];
   else if (block.std === 'intro-videos' || block.std === 'features') fields = ['background', 'divider'];
   else if (block.std !== null || block.kind === SHELF_KIND || block.kind === BOOK_SHELF_KIND || block.kind === FILTER_SHELF_KIND) {

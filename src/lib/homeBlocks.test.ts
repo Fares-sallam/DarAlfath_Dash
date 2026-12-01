@@ -69,7 +69,7 @@ describe('home blocks', () => {
 
 describe('app blocks', () => {
   it('has its own set: the e-book card in, the same order the app always had', () => {
-    expect(BLOCK_KEYS.app).toEqual(['departments', 'best-sellers', 'new-arrivals', 'offers', 'ebook-library', 'categories', 'intro-videos', 'features']);
+    expect(BLOCK_KEYS.app).toEqual(['departments', 'best-sellers', 'new-arrivals', 'offers', 'ebook-library', 'categories', 'intro-videos', 'features', 'all-books']);
     expect(resolveHomeBlocks([], 'app').map((b) => b.key)).toEqual(BLOCK_KEYS.app);
     expect(resolveHomeBlocks([], 'web').map((b) => b.key)).not.toContain('ebook-library');
   });
@@ -79,6 +79,17 @@ describe('app blocks', () => {
     expect(hasHomeLayout([row('ebook-library', 0)], 'app')).toBe(true);
     expect(resolveHomeBlocks(rows, 'web').some((b) => b.key === 'ebook-library' && b.saved)).toBe(false);
     expect(resolveHomeBlocks(rows, 'app').find((b) => b.key === 'ebook-library')!.saved).toBe(true);
+  });
+  it('«جميع الكتب» is an app-only block: shown until its row says otherwise, never on the website, only its title can be written', () => {
+    expect(resolveHomeBlocks([], 'web').map((b) => b.key)).not.toContain('all-books');
+    expect(hasHomeLayout([row('all-books', 0)], 'web')).toBe(false);
+    const off = resolveHomeBlocks([row('departments', 0), row('all-books', 1, { visible: false })], 'app').find((b) => b.key === 'all-books')!;
+    expect(off.visible).toBe(false);
+    expect(off.saved).toBe(true);
+    // a layout saved before the switch existed: the grid is there, on
+    expect(resolveHomeBlocks([row('departments', 0)], 'app').find((b) => b.key === 'all-books')!.visible).toBe(true);
+    expect(BLOCK_DEFAULTS['all-books'].editable).toEqual(['title']);
+    expect(lookFieldsFor({ std: 'all-books', kind: 'standard' }, 'app')).toEqual([]);
   });
   it('draws four automatic category shelves in the app, three on the website', () => {
     expect(blockDefaults('categories', 'app').limit).toBe(4);

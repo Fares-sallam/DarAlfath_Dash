@@ -183,7 +183,9 @@ const BAND = { none: 'bg-transparent', soft: 'bg-gray-100', mint: 'bg-emerald-50
 function AppSketch({ blocks, at, nameOf }: { blocks: HomeBlock[]; at: string | null; nameOf: (block: HomeBlock) => string }) {
   const now = at ? new Date(at) : new Date();
   const ctx = { now, country: null, device: null } as const;
-  const shown = blocks.map((block) => ({ block, status: blockStatus(block, ctx) }));
+  // The app always draws «جميع الكتب» (the whole-catalogue grid) last, wherever it sits in the list.
+  const shown = [...blocks.filter((b) => b.std !== 'all-books'), ...blocks.filter((b) => b.std === 'all-books')]
+    .map((block) => ({ block, status: blockStatus(block, ctx) }));
 
   const tiles = (n: number, cols: string) => (
     <div className={`grid ${cols} gap-1.5`}>{Array.from({ length: n }, (_, i) => <div key={i} className="aspect-[3/4] rounded-md bg-gray-200" />)}</div>
@@ -212,6 +214,7 @@ function AppSketch({ blocks, at, nameOf }: { blocks: HomeBlock[]; at: string | n
       return <div className="space-y-2"><p className="text-xs font-bold text-gray-800">{name}</p><div className="grid grid-cols-4 gap-1.5">{[0, 1, 2, 3].map((i) => <div key={i} className="aspect-square rounded-lg bg-gray-200" />)}</div></div>;
     }
     if (block.std === 'categories') return <p className="text-[11px] text-gray-500 text-center py-1">{blockDefaults('categories', 'app').title}: {block.limit ?? blockDefaults('categories', 'app').limit} رفوف تلقائية</p>;
+    if (block.std === 'all-books') return <div className="space-y-2"><p className="text-xs font-bold text-gray-800">{name}</p>{tiles(4, 'grid-cols-2')}</div>;
     if (block.std === 'ebook-library') return <div className="rounded-lg bg-sky-100 text-sky-800 text-xs font-bold px-3 py-3">{block.title ?? BLOCK_META['ebook-library'].label}</div>;
     if (block.std === 'intro-videos') return <div className="space-y-2"><p className="text-xs font-bold text-gray-800">{name}</p><div className="grid grid-cols-2 gap-1.5"><div className="aspect-video rounded-md bg-gray-300" /><div className="aspect-video rounded-md bg-gray-300" /></div></div>;
     if (block.std === 'features') return <div className="grid grid-cols-2 gap-1.5">{[0, 1, 2, 3].map((i) => <div key={i} className="h-7 rounded-md bg-gray-200" />)}</div>;

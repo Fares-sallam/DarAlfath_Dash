@@ -187,8 +187,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
           AND bp.country_id IS NOT DISTINCT FROM p_country;
 $$;
 
-REVOKE ALL ON FUNCTION public.offer_unit_price(uuid, boolean, numeric, numeric, text, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.offer_unit_price(uuid, boolean, numeric, numeric, text, uuid) TO anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.offer_unit_price(uuid, boolean, numeric, numeric, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.offer_unit_price(uuid, boolean, numeric, numeric, text, uuid) TO service_role;
 
 -- Whether a percentage / amount offer that does NOT allow coupons is what sets this book's price: its price (from the price
 -- before any discount) is lower than that price and no cheaper price (another offer, the book's own sale) beats it.
@@ -209,8 +209,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
     false);
 $$;
 
-REVOKE ALL ON FUNCTION public.offer_blocks_coupon(uuid, boolean, numeric, numeric, text, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.offer_blocks_coupon(uuid, boolean, numeric, numeric, text, uuid) TO anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.offer_blocks_coupon(uuid, boolean, numeric, numeric, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.offer_blocks_coupon(uuid, boolean, numeric, numeric, text, uuid) TO service_role;
 
 -- The names of the live percentage / amount offers that do not allow coupons and cover this book on this channel.
 CREATE OR REPLACE FUNCTION public.offer_blocking_names(p_product uuid, p_is_digital boolean, p_channel text, p_country uuid)
@@ -226,8 +226,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
      AND (NOT COALESCE(p_is_digital, false) OR (o.include_digital AND p_channel = 'web'));
 $$;
 
-REVOKE ALL ON FUNCTION public.offer_blocking_names(uuid, boolean, text, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.offer_blocking_names(uuid, boolean, text, uuid) TO anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.offer_blocking_names(uuid, boolean, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.offer_blocking_names(uuid, boolean, text, uuid) TO service_role;
 
 -- ── 4. A cart through the offers ──────────────────────────────────────────────────────────────────────────────────────────
 -- p_items: [{variant_id, quantity, unit_price}], unit_price = what one copy costs before the offers (the caller's own price;

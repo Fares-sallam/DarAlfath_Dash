@@ -17,7 +17,7 @@ export const BLOCK_KEYS: Record<HomeChannel, HomeBlockKey[]> = {
   web: HOME_SECTION_KEYS,
   // «all-books» (the whole catalogue as a grid, always the last thing on the app's screen) is only switched on or off, dated and
   // titled here: its place in the list changes nothing, the app always draws it last.
-  app: ['departments', 'best-sellers', 'new-arrivals', 'offers', 'ebook-library', 'categories', 'intro-videos', 'features', 'all-books'],
+  app: ['departments', 'best-sellers', 'new-arrivals', 'offers', 'categories', 'intro-videos', 'features', 'all-books'],
 };
 
 export const PAGE_STRIP_KIND = 'page-strip';
@@ -159,6 +159,7 @@ export function resolveHomeBlocks(rows: readonly HomeLayoutRow[], channel: HomeC
   const blocks: HomeBlock[] = [];
   const seen = new Set<string>();
   for (const row of rows) {
+    if (channel === 'app' && row.section_key === 'ebook-library') continue;
     const standard = row.kind === row.section_key && isStd(row.section_key, channel);
     if (!standard && row.kind !== SHELF_KIND && !CUSTOM_KINDS.includes(row.kind)) continue;
     if (seen.has(row.section_key)) continue;
@@ -832,12 +833,13 @@ export function mergePhoneRows<T extends PhoneLayoutRow>(web: readonly T[], app:
   const ordered = (rows: readonly T[]) => [...rows].sort((a, b) =>
     (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.section_key.localeCompare(b.section_key));
   // Keep unavailable rows, but mark them hidden: the resolver must not re-add a filtered standard block.
-  const merged: T[] = ordered(web).filter(r => !['all-books', 'ebook-library', 'page-strip'].includes(r.kind))
+  const appTile = ordered(app).find(r => r.kind === 'library-tile');
+  const merged: T[] = ordered(web).filter(r => !['all-books', 'ebook-library', 'page-strip'].includes(r.kind) &&
+    !(appTile && r.kind === 'library-tile'))
     .map(r => ({ ...r, visible: r.visible !== false && r.devices !== 'desktop' &&
       (!r.countries?.length || r.countries.includes('EG')) }));
-  const hasLibrary = merged.some(r => r.kind === 'library-tile' && r.visible !== false);
   for (const [index, row] of ordered(app).entries()) {
-    if (row.section_key !== 'all-books' && (row.section_key !== 'ebook-library' || hasLibrary)) continue;
+    if (row.section_key !== 'all-books' && row.kind !== 'library-tile') continue;
     merged.splice(Math.min(index, merged.length), 0, { ...row });
   }
   return [...merged.filter(r => r.section_key !== 'all-books'), ...merged.filter(r => r.section_key === 'all-books')]

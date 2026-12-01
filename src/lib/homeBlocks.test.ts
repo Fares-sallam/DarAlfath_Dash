@@ -68,17 +68,17 @@ describe('home blocks', () => {
 });
 
 describe('app blocks', () => {
-  it('has its own set: the e-book card in, the same order the app always had', () => {
-    expect(BLOCK_KEYS.app).toEqual(['departments', 'best-sellers', 'new-arrivals', 'offers', 'ebook-library', 'categories', 'intro-videos', 'features', 'all-books']);
+  it('does not invent a legacy e-book card when no configurable tile was saved', () => {
+    expect(BLOCK_KEYS.app).toEqual(['departments', 'best-sellers', 'new-arrivals', 'offers', 'categories', 'intro-videos', 'features', 'all-books']);
     expect(resolveHomeBlocks([], 'app').map((b) => b.key)).toEqual(BLOCK_KEYS.app);
     expect(resolveHomeBlocks([], 'web').map((b) => b.key)).not.toContain('ebook-library');
   });
   it('only reads a block that belongs to the channel', () => {
     const rows = [row('ebook-library', 0), row('offers', 1)];
     expect(hasHomeLayout([row('ebook-library', 0)], 'web')).toBe(false);
-    expect(hasHomeLayout([row('ebook-library', 0)], 'app')).toBe(true);
+    expect(hasHomeLayout([row('ebook-library', 0)], 'app')).toBe(false);
     expect(resolveHomeBlocks(rows, 'web').some((b) => b.key === 'ebook-library' && b.saved)).toBe(false);
-    expect(resolveHomeBlocks(rows, 'app').find((b) => b.key === 'ebook-library')!.saved).toBe(true);
+    expect(resolveHomeBlocks(rows, 'app').some((b) => b.key === 'ebook-library')).toBe(false);
   });
   it('«جميع الكتب» is an app-only block: shown until its row says otherwise, never on the website, only its title can be written', () => {
     expect(resolveHomeBlocks([], 'web').map((b) => b.key)).not.toContain('all-books');
@@ -215,15 +215,12 @@ describe('copying a layout to the other channel', () => {
     row('departments', 0), row('ebook-library', 1, { title_ar: 'مكتبتي' }), row('shelf:old', 2), row('best-sellers', 3), row('offers', 4),
   ];
 
-  it('makes the app follow the website: same blocks and order, the app\'s own e-book card kept at the end, old shelves removed', () => {
+  it('makes the app follow the website: same blocks and order, the old e-book card removed', () => {
     const { rows, remove } = copyLayout(web, app, 'web', 'app');
     expect(rows.map((r) => r.section_key).slice(0, 4)).toEqual(['offers', 'block:p', 'departments', 'shelf:n1']);
     expect(rows.find((r) => r.section_key === 'offers')).toMatchObject({ title_ar: 'عروض الموقع', item_limit: 6, sort_order: 0 });
     expect(rows.find((r) => r.section_key === 'departments')!.visible).toBe(false);
-    // the e-book card stays, after the copied blocks, with its own settings
-    const ebook = rows.find((r) => r.section_key === 'ebook-library')!;
-    expect(ebook.title_ar).toBe('مكتبتي');
-    expect(ebook.sort_order).toBeGreaterThan(3);
+    expect(rows.some((r) => r.section_key === 'ebook-library')).toBe(false);
     // blocks only the website has a place for (every standard block exists in both here), the promo goes with no country and no device
     expect(rows.find((r) => r.section_key === 'block:p')).toMatchObject({ countries: null, devices: 'all', starts_at: '2026-12-01T00:00:00Z', config: { tone: 'brand' } });
     expect(remove).toEqual(['shelf:old']);

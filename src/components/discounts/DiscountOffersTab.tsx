@@ -214,6 +214,12 @@ function OfferCard({
           {OFFER_CHANNEL_LABELS[offer.channel]}
         </span>
         {offer.include_digital && <span className="rounded-lg bg-gray-50 px-2 py-1">يشمل الإلكتروني</span>}
+        <span
+          data-testid={offer.allow_coupon ? 'offer-coupon-allowed' : 'offer-no-coupon'}
+          className={`rounded-lg px-2 py-1 ${offer.allow_coupon ? 'bg-gray-50' : 'bg-red-50 text-red-600 font-semibold'}`}
+        >
+          {offer.allow_coupon ? 'يسمح بالكوبون' : 'بدون كوبون'}
+        </span>
       </div>
 
       <p className="mt-2 flex items-center gap-1.5 text-xs text-gray-500" data-testid="offer-period">

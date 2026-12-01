@@ -4,7 +4,7 @@ import { Switch } from '@/components/ads/CategoryBarSection';
 import OfferTargetsPicker from '@/components/discounts/OfferTargetsPicker';
 import OfferPreview from '@/components/discounts/OfferPreview';
 import {
-  hasProblems, OFFER_CHANNEL_HINTS, OFFER_CHANNEL_LABELS, OFFER_CHANNELS, OFFER_KIND_HINTS, OFFER_KIND_LABELS, OFFER_KINDS,
+  BUY_MAX, GET_MAX, hasProblems, OFFER_CHANNEL_HINTS, OFFER_CHANNEL_LABELS, OFFER_CHANNELS, OFFER_KIND_HINTS, OFFER_KIND_LABELS, OFFER_KINDS,
   offerProblems, PERCENT_MAX, type OfferChannel, type OfferForm, type OfferKind,
 } from '@/lib/discountOffers';
 
@@ -129,22 +129,42 @@ export default function OfferEditor({
                 <p className={labelCls}>العرض</p>
                 <div className="flex items-center gap-2 flex-wrap text-sm text-gray-700">
                   <span>اشتري</span>
-                  <input aria-label="عدد النسخ المشتراة" data-testid="offer-field-buy" type="number" min={1} max={20} value={form.buyQty} onChange={(e) => set('buyQty', e.target.value)} className="input-field w-20 text-center" />
+                  <input aria-label="عدد النسخ المشتراة" data-testid="offer-field-buy" type="number" min={1} max={BUY_MAX} value={form.buyQty} onChange={(e) => set('buyQty', e.target.value)} className="input-field w-20 text-center" />
                   <span>وخذ</span>
-                  <input aria-label="عدد النسخ المجانية" data-testid="offer-field-get" type="number" min={1} max={20} value={form.getQty} onChange={(e) => set('getQty', e.target.value)} className="input-field w-20 text-center" />
-                  <span>مجانًا</span>
+                  <input aria-label="عدد النسخ التالية" data-testid="offer-field-get" type="number" min={1} max={GET_MAX} value={form.getQty} onChange={(e) => set('getQty', e.target.value)} className="input-field w-20 text-center" />
+                  <span>بخصم</span>
+                  <input aria-label="نسبة الخصم على النسخ التالية" data-testid="offer-field-discount" type="number" min={1} max={100} value={form.getDiscount} onChange={(e) => set('getDiscount', e.target.value)} className="input-field w-24 text-center" />
+                  <span>٪</span>
                 </div>
-                <p className="text-xs text-gray-400 mt-1.5">من كل {Number(form.buyQty) + Number(form.getQty) || '…'} نسخ من الكتب المشمولة في السلة، الأرخص {Number(form.getQty) > 1 ? `${form.getQty} نسخ` : 'نسخة'} مجانًا.</p>
+                <div className="mt-2 flex items-center gap-1.5 flex-wrap" role="group" aria-label="نسب جاهزة">
+                  {[{ v: '100', label: 'مجانًا' }, { v: '50', label: '50٪' }, { v: '30', label: '30٪' }, { v: '20', label: '20٪' }, { v: '10', label: '10٪' }].map((c) => (
+                    <button
+                      key={c.v}
+                      type="button"
+                      data-testid={`offer-discount-preset-${c.v}`}
+                      aria-pressed={form.getDiscount === c.v}
+                      onClick={() => set('getDiscount', c.v)}
+                      className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${form.getDiscount === c.v ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-gray-400 mt-1.5">
+                  من كل {Number(form.buyQty) + Number(form.getQty) || '…'} نسخ من {form.sameProductOnly ? 'نفس الكتاب' : 'الكتب المشمولة'}، الأرخص {Number(form.getQty) > 1 ? `${form.getQty} نسخ` : 'نسخة'}{' '}
+                  {Number(form.getDiscount) >= 100 ? 'مجانًا' : `بخصم ${form.getDiscount || '…'}٪`}. بيتكرر مع كل مجموعة جديدة.
+                </p>
                 <div className="mt-3 flex items-start gap-3">
                   <Switch checked={form.sameProductOnly} onChange={(v) => set('sameProductOnly', v)} label="على نفس الكتاب فقط" />
                   <span>
                     <span className="block text-sm font-semibold text-gray-700">على نفس الكتاب فقط</span>
                     <span className="block text-xs text-gray-400">
-                      {form.sameProductOnly ? 'لازم العميل ياخد نفس الكتاب أكتر من نسخة.' : 'ممكن العميل يخلط كتبًا مختلفة من المشمولين، والأرخص هو المجاني.'}
+                      {form.sameProductOnly ? 'لازم العميل ياخد نفس الكتاب أكتر من نسخة.' : 'ممكن العميل يخلط كتبًا مختلفة من المشمولين، والأرخص هو اللي ياخد الخصم.'}
                     </span>
                   </span>
                 </div>
                 {err(problems.buyGet)}
+                {err(problems.getDiscount)}
               </div>
             )}
 
@@ -190,6 +210,18 @@ export default function OfferEditor({
                   التطبيق الحالي عند العملاء ما يعرفش يفرّق بين الموقع والتطبيق في الأسعار المعروضة، فاستخدم «الموقع والتطبيق» لحد ما النسخة الجديدة من التطبيق تنزل.
                 </p>
               )}
+            </div>
+
+            <div className="flex items-start gap-3" data-testid="offer-coupon-choice">
+              <Switch checked={form.allowCoupon} onChange={(v) => set('allowCoupon', v)} label="يسمح باستخدام كوبون مع العرض" />
+              <span>
+                <span className="block text-sm font-semibold text-gray-700">يسمح باستخدام كوبون مع العرض</span>
+                <span className="block text-xs text-gray-400" data-testid="offer-coupon-hint">
+                  {form.allowCoupon
+                    ? 'العميل يقدر يكتب كود كوبون ويتخصم فوق العرض.'
+                    : 'لو العرض شغّال على سلة العميل، أي كود كوبون مش هيتقبل على الطلب، وهتظهر له رسالة فيها اسم العرض.'}
+                </span>
+              </span>
             </div>
 
             <div className="flex items-start gap-3">

@@ -37,9 +37,9 @@ export default function OfferPreview({ form, currency }: { form: OfferForm; curr
   const editions = rows?.length ?? 0;
   const changed = books.filter((b) => b.changed).length;
   const cheapest = books.length ? Math.min(...books.map((b) => b.before)) : 0;
-  const example = form.kind === 'buy_get' ? buyGetExample(Number(form.buyQty), Number(form.getQty), cheapest, currency) : null;
+  const example = form.kind === 'buy_get' ? buyGetExample(Number(form.buyQty), Number(form.getQty), Number(form.getDiscount), cheapest, currency) : null;
   const headline = offerHeadline(
-    { kind: form.kind, value: form.value ? Number(form.value) : 0, buy_qty: Number(form.buyQty), get_qty: Number(form.getQty) },
+    { kind: form.kind, value: form.value ? Number(form.value) : 0, buy_qty: Number(form.buyQty), get_qty: Number(form.getQty), get_discount: Number(form.getDiscount) },
     currency,
   );
 

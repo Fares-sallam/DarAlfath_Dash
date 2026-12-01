@@ -8,8 +8,8 @@ import {
 const NOW = new Date('2026-12-01T12:00:00Z');
 
 const offer = (over: Partial<DiscountOffer> = {}): DiscountOffer => ({
-  id: 'o1', name: 'الجمعة البيضاء', kind: 'percent', value: 20, buy_qty: null, get_qty: null, same_product_only: false,
-  include_digital: false, channel: 'all', country_id: null, starts_at: '2026-11-30T00:00:00Z', ends_at: '2026-12-10T00:00:00Z',
+  id: 'o1', name: 'الجمعة البيضاء', kind: 'percent', value: 20, buy_qty: null, get_qty: null, get_discount: null, same_product_only: true,
+  include_digital: false, allow_coupon: true, channel: 'all', country_id: null, starts_at: '2026-11-30T00:00:00Z', ends_at: '2026-12-10T00:00:00Z',
   is_active: true, created_at: '2026-11-29T00:00:00Z', targets: [{ product_id: 'p1', node_id: null }, { product_id: null, node_id: 'n1' }], ...over,
 });
 
@@ -38,7 +38,9 @@ describe('offerHeadline', () => {
     expect(offerHeadline(offer())).toBe('خصم 20٪');
     expect(offerHeadline(offer({ kind: 'percent', value: 12.5 }))).toBe('خصم 12.5٪');
     expect(offerHeadline(offer({ kind: 'amount', value: 10 }))).toBe('خصم 10 ج.م على كل نسخة');
-    expect(offerHeadline(offer({ kind: 'buy_get', value: null, buy_qty: 2, get_qty: 1 }))).toBe('اشتري 2 وخذ 1 مجانًا');
+    expect(offerHeadline(offer({ kind: 'buy_get', value: null, buy_qty: 2, get_qty: 1, get_discount: 100 }))).toBe('اشتري 2 وخذ 1 مجانًا');
+    expect(offerHeadline(offer({ kind: 'buy_get', value: null, buy_qty: 2, get_qty: 1, get_discount: 20 }))).toBe('اشتري 2 وخذ 1 بخصم 20٪');
+    expect(offerHeadline(offer({ kind: 'buy_get', value: null, buy_qty: 5, get_qty: 2, get_discount: 12.5 }))).toBe('اشتري 5 وخذ 2 بخصم 12.5٪');
   });
 });
 
@@ -67,7 +69,14 @@ describe('offerProblems', () => {
     expect(offerProblems(goodForm({ kind: 'amount', value: '-3' })).value).toBeTruthy();
     expect(offerProblems(goodForm({ kind: 'buy_get', buyQty: '0' })).buyGet).toBeTruthy();
     expect(offerProblems(goodForm({ kind: 'buy_get', getQty: '2.5' })).buyGet).toBeTruthy();
-    expect(offerProblems(goodForm({ kind: 'buy_get', buyQty: '21' })).buyGet).toBeTruthy();
+    expect(offerProblems(goodForm({ kind: 'buy_get', buyQty: '51' })).buyGet).toBeTruthy();
+    expect(offerProblems(goodForm({ kind: 'buy_get', buyQty: '50' })).buyGet).toBeUndefined(); // «buy 5 or more»
+    expect(offerProblems(goodForm({ kind: 'buy_get', getQty: '21' })).buyGet).toBeTruthy();
+    expect(offerProblems(goodForm({ kind: 'buy_get', getDiscount: '' })).getDiscount).toBeTruthy();
+    expect(offerProblems(goodForm({ kind: 'buy_get', getDiscount: '0' })).getDiscount).toBeTruthy();
+    expect(offerProblems(goodForm({ kind: 'buy_get', getDiscount: '101' })).getDiscount).toBeTruthy();
+    expect(offerProblems(goodForm({ kind: 'buy_get', getDiscount: '100' })).getDiscount).toBeUndefined();
+    expect(offerProblems(goodForm({ kind: 'buy_get', getDiscount: '20' })).getDiscount).toBeUndefined();
     expect(offerProblems(goodForm({ startsAt: '' })).dates).toBeTruthy();
     expect(offerProblems(goodForm({ startsAt: '2026-12-05T10:00', endsAt: '2026-12-05T10:00' })).dates).toBeTruthy();
     expect(offerProblems(goodForm({ startsAt: '2026-12-05T10:00', endsAt: '2026-12-04T10:00' })).dates).toBeTruthy();
@@ -77,7 +86,8 @@ describe('offerProblems', () => {
   });
   it('a buy-get offer does not need a value, and a percentage does not need buy/get numbers', () => {
     expect(offerProblems(goodForm({ kind: 'buy_get', value: '' })).value).toBeUndefined();
-    expect(offerProblems(goodForm({ kind: 'percent', buyQty: 'x', getQty: 'y' })).buyGet).toBeUndefined();
+    expect(offerProblems(goodForm({ kind: 'percent', buyQty: 'x', getQty: 'y', getDiscount: 'z' })).buyGet).toBeUndefined();
+    expect(offerProblems(goodForm({ kind: 'percent', getDiscount: 'z' })).getDiscount).toBeUndefined();
   });
 });
 
@@ -90,9 +100,19 @@ describe('offerPayload', () => {
     expect(p.p_node_ids).toEqual(['n']);
   });
   it('sends buy-get with its numbers, no value, and "same book" only for buy-get', () => {
-    const p = offerPayload(goodForm({ kind: 'buy_get', buyQty: '3', getQty: '1', sameProductOnly: true }));
-    expect(p.p_data).toMatchObject({ kind: 'buy_get', value: null, buy_qty: 3, get_qty: 1, same_product_only: true });
-    expect(offerPayload(goodForm({ sameProductOnly: true })).p_data.same_product_only).toBe(false);
+    const p = offerPayload(goodForm({ kind: 'buy_get', buyQty: '3', getQty: '1', getDiscount: '50', sameProductOnly: true }));
+    expect(p.p_data).toMatchObject({ kind: 'buy_get', value: null, buy_qty: 3, get_qty: 1, get_discount: 50, same_product_only: true });
+    // mixing different books is only for a buy-and-get that asks for it; the others carry the default
+    expect(offerPayload(goodForm({ kind: 'buy_get', sameProductOnly: false })).p_data.same_product_only).toBe(false);
+    expect(offerPayload(goodForm({ sameProductOnly: false })).p_data).toMatchObject({ same_product_only: true, get_discount: null });
+  });
+  it('the coupon choice goes with every kind, allowed unless the owner turns it off', () => {
+    expect(emptyOfferForm(NOW).allowCoupon).toBe(true);
+    expect(offerPayload(goodForm()).p_data.allow_coupon).toBe(true);
+    expect(offerPayload(goodForm({ allowCoupon: false })).p_data.allow_coupon).toBe(false);
+    expect(offerPayload(goodForm({ kind: 'buy_get', allowCoupon: false })).p_data.allow_coupon).toBe(false);
+    expect(formFromOffer(offer({ allow_coupon: false })).allowCoupon).toBe(false);
+    expect(formFromOffer(offer({ allow_coupon: true })).allowCoupon).toBe(true);
   });
   it('the period goes out as instants (the end of the offer is optional)', () => {
     const p = offerPayload(goodForm({ startsAt: '2026-12-05T10:00', endsAt: '2026-12-06T23:59' }));
@@ -108,8 +128,8 @@ describe('offerPayload', () => {
 
 describe('formFromOffer / duplicateForm', () => {
   it('round-trips an offer through the form', () => {
-    const f = formFromOffer(offer({ kind: 'buy_get', value: null, buy_qty: 3, get_qty: 2, same_product_only: true, ends_at: null }));
-    expect(f).toMatchObject({ id: 'o1', kind: 'buy_get', buyQty: '3', getQty: '2', sameProductOnly: true, endsAt: '', productIds: ['p1'], nodeIds: ['n1'] });
+    const f = formFromOffer(offer({ kind: 'buy_get', value: null, buy_qty: 3, get_qty: 2, get_discount: 35, same_product_only: true, ends_at: null }));
+    expect(f).toMatchObject({ id: 'o1', kind: 'buy_get', buyQty: '3', getQty: '2', getDiscount: '35', sameProductOnly: true, endsAt: '', productIds: ['p1'], nodeIds: ['n1'] });
     expect(hasProblems(offerProblems(f))).toBe(false);
   });
   it('a copy is a new, paused offer', () => {
@@ -149,9 +169,15 @@ describe('the preview', () => {
     expect(percentOff(30, 25)).toBe(17);
   });
   it('gives a worked example for buy-and-get', () => {
-    expect(buyGetExample(2, 1, 25)?.text).toBe('لو العميل أخد 3 نسخ من أرخص كتاب مشمول يدفع 50 ج.م بدل 75 ج.م.');
-    expect(buyGetExample(2, 1, 0)).toBeNull();
-    expect(buyGetExample(0, 1, 25)).toBeNull();
+    expect(buyGetExample(2, 1, 100, 25)?.text).toBe('لو العميل أخد 3 نسخ من نفس الكتاب (سعر النسخة 25 ج.م) يدفع 50 ج.م بدل 75 ج.م.');
+    // the third at 20% off: 25 + 25 + 20 = 70
+    expect(buyGetExample(2, 1, 20, 25)).toMatchObject({ copies: 3, pays: 70, instead: 75 });
+    // buy 5, the next one at half price
+    expect(buyGetExample(5, 1, 50, 30)).toMatchObject({ copies: 6, pays: 165, instead: 180 });
+    expect(buyGetExample(2, 1, 100, 0)).toBeNull();
+    expect(buyGetExample(0, 1, 100, 25)).toBeNull();
+    expect(buyGetExample(2, 1, 0, 25)).toBeNull();
+    expect(buyGetExample(2, 1, 101, 25)).toBeNull();
   });
 });
 

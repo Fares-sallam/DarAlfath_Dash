@@ -2,10 +2,13 @@
 --
 -- A discount is a row in `discount_offers` with a period, a channel (website / app / both) and a list of targets: hand-picked
 -- books, and/or catalog items (a section, a series or a category: everything under it counts, sub-items included).
+-- Every offer says whether a coupon code may be used together with it («allow_coupon»). An offer that does not allow it, and
+-- that is really in effect in a cart, makes coupon codes unusable on that order, with a message that names the offer.
 -- Three kinds:
 --   percent   a percentage off the book's price before any discount
 --   amount    a fixed amount in pounds off each copy
---   buy_get   «اشتري N وخذ M مجانًا»: in a cart, for every N+M copies of the offer's books the M cheapest are free
+--   buy_get   «اشتري N وخذ M بخصم D٪» (D = 100 means free): in a cart, for every N+M copies of the same book the M cheapest get D% off.
+--             «Same book» is the default; the offer can also be set to mix the books it covers.
 --
 -- NOTHING that exists is changed in its meaning:
 --   * no book's stored price is touched; the price shown and charged is computed from the offers that are live right now,
@@ -26,8 +29,10 @@ CREATE TABLE IF NOT EXISTS public.discount_offers (
   value             numeric(10,2),
   buy_qty           smallint,
   get_qty           smallint,
-  same_product_only boolean     NOT NULL DEFAULT false,
+  get_discount      numeric(5,2),
+  same_product_only boolean     NOT NULL DEFAULT true,
   include_digital   boolean     NOT NULL DEFAULT false,
+  allow_coupon      boolean     NOT NULL DEFAULT true,
   channel           text        NOT NULL DEFAULT 'all' CHECK (channel IN ('all', 'web', 'app')),
   country_id        uuid        REFERENCES public.countries(id) ON DELETE CASCADE,
   starts_at         timestamptz NOT NULL DEFAULT now(),
@@ -36,9 +41,10 @@ CREATE TABLE IF NOT EXISTS public.discount_offers (
   created_at        timestamptz NOT NULL DEFAULT now(),
   updated_at        timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT discount_offers_shape CHECK (
-       (kind = 'percent' AND value IS NOT NULL AND value > 0 AND value <= 95 AND buy_qty IS NULL AND get_qty IS NULL)
-    OR (kind = 'amount'  AND value IS NOT NULL AND value > 0                 AND buy_qty IS NULL AND get_qty IS NULL)
-    OR (kind = 'buy_get' AND value IS NULL AND buy_qty BETWEEN 1 AND 20 AND get_qty BETWEEN 1 AND 20)
+       (kind = 'percent' AND value IS NOT NULL AND value > 0 AND value <= 95 AND buy_qty IS NULL AND get_qty IS NULL AND get_discount IS NULL)
+    OR (kind = 'amount'  AND value IS NOT NULL AND value > 0                 AND buy_qty IS NULL AND get_qty IS NULL AND get_discount IS NULL)
+    OR (kind = 'buy_get' AND value IS NULL AND buy_qty BETWEEN 1 AND 50 AND get_qty BETWEEN 1 AND 20
+                         AND get_discount IS NOT NULL AND get_discount > 0 AND get_discount <= 100)
   ),
   CONSTRAINT discount_offers_dates CHECK (ends_at IS NULL OR ends_at > starts_at)
 );
@@ -114,7 +120,7 @@ REVOKE ALL ON public.discount_offer_products FROM anon, authenticated;
 
 CREATE OR REPLACE VIEW public.discount_best_prices WITH (security_invoker = false) AS
 WITH live AS (
-  SELECT o.id, o.kind, o.value, o.channel, o.country_id, o.include_digital
+  SELECT o.id, o.kind, o.value, o.channel, o.country_id, o.include_digital, o.allow_coupon
     FROM public.discount_offers o
    WHERE o.kind IN ('percent', 'amount')
      AND o.is_active AND o.starts_at <= now() AND (o.ends_at IS NULL OR o.ends_at > now())
@@ -123,7 +129,7 @@ WITH live AS (
     FROM live l
     JOIN public.discount_offer_products op ON op.offer_id = l.id
 ), shaped AS (
-  SELECT c.product_id, ch.channel, dg.is_digital, c.kind, c.value, c.country_id AS offer_country
+  SELECT c.product_id, ch.channel, dg.is_digital, c.kind, c.value, c.allow_coupon, c.country_id AS offer_country
     FROM cover c
     CROSS JOIN (VALUES ('web'), ('app')) AS ch(channel)
     CROSS JOIN (VALUES (false), (true)) AS dg(is_digital)
@@ -132,14 +138,18 @@ WITH live AS (
 )
 SELECT s.product_id, s.channel, s.is_digital, co.id AS country_id,
        MAX(s.value) FILTER (WHERE s.kind = 'percent') AS best_pct,
-       MAX(s.value) FILTER (WHERE s.kind = 'amount')  AS best_amt
+       MAX(s.value) FILTER (WHERE s.kind = 'amount')  AS best_amt,
+       MAX(s.value) FILTER (WHERE s.kind = 'percent' AND NOT s.allow_coupon) AS blk_pct,
+       MAX(s.value) FILTER (WHERE s.kind = 'amount'  AND NOT s.allow_coupon) AS blk_amt
   FROM shaped s
   JOIN public.countries co ON co.is_active AND (s.offer_country IS NULL OR s.offer_country = co.id)
  GROUP BY s.product_id, s.channel, s.is_digital, co.id
 UNION ALL
 SELECT s.product_id, s.channel, s.is_digital, NULL::uuid AS country_id,
        MAX(s.value) FILTER (WHERE s.kind = 'percent'),
-       MAX(s.value) FILTER (WHERE s.kind = 'amount')
+       MAX(s.value) FILTER (WHERE s.kind = 'amount'),
+       MAX(s.value) FILTER (WHERE s.kind = 'percent' AND NOT s.allow_coupon),
+       MAX(s.value) FILTER (WHERE s.kind = 'amount'  AND NOT s.allow_coupon)
   FROM shaped s
  WHERE s.offer_country IS NULL
  GROUP BY s.product_id, s.channel, s.is_digital;
@@ -178,14 +188,57 @@ $$;
 REVOKE ALL ON FUNCTION public.offer_unit_price(uuid, boolean, numeric, numeric, text, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.offer_unit_price(uuid, boolean, numeric, numeric, text, uuid) TO anon, authenticated, service_role;
 
+-- Whether a percentage / amount offer that does NOT allow coupons is what sets this book's price: its price (from the price
+-- before any discount) is lower than that price and no cheaper price (another offer, the book's own sale) beats it.
+-- p_final = the price the book sells at after the offers (what offer_unit_price returned).
+CREATE OR REPLACE FUNCTION public.offer_blocks_coupon(
+  p_product uuid, p_is_digital boolean, p_base numeric, p_final numeric, p_channel text, p_country uuid
+) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT COALESCE(
+    (SELECT (bp.blk_pct IS NOT NULL OR bp.blk_amt IS NOT NULL)
+            AND public.offer_price_from(p_base, p_base, bp.blk_pct, bp.blk_amt) < p_base
+            AND public.offer_price_from(p_base, p_base, bp.blk_pct, bp.blk_amt) <= p_final
+       FROM public.discount_best_prices bp
+      WHERE bp.product_id = p_product AND bp.channel = p_channel
+        AND bp.is_digital = COALESCE(p_is_digital, false)
+        AND bp.country_id IS NOT DISTINCT FROM p_country
+      LIMIT 1),
+    false);
+$$;
+
+REVOKE ALL ON FUNCTION public.offer_blocks_coupon(uuid, boolean, numeric, numeric, text, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.offer_blocks_coupon(uuid, boolean, numeric, numeric, text, uuid) TO anon, authenticated, service_role;
+
+-- The names of the live percentage / amount offers that do not allow coupons and cover this book on this channel.
+CREATE OR REPLACE FUNCTION public.offer_blocking_names(p_product uuid, p_is_digital boolean, p_channel text, p_country uuid)
+RETURNS text[]
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT COALESCE(array_agg(DISTINCT o.name), '{}')
+    FROM public.discount_offers o
+    JOIN public.discount_offer_products op ON op.offer_id = o.id AND op.product_id = p_product
+   WHERE o.kind IN ('percent', 'amount') AND NOT o.allow_coupon
+     AND o.is_active AND o.starts_at <= now() AND (o.ends_at IS NULL OR o.ends_at > now())
+     AND o.channel IN ('all', p_channel)
+     AND (o.country_id IS NULL OR o.country_id = p_country)
+     AND (NOT COALESCE(p_is_digital, false) OR (o.include_digital AND p_channel = 'web'));
+$$;
+
+REVOKE ALL ON FUNCTION public.offer_blocking_names(uuid, boolean, text, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.offer_blocking_names(uuid, boolean, text, uuid) TO anon, authenticated, service_role;
+
 -- ── 4. A cart through the offers ──────────────────────────────────────────────────────────────────────────────────────────
 -- p_items: [{variant_id, quantity, unit_price}], unit_price = what one copy costs before the offers (the caller's own price;
 -- when missing, the price from the database). Returns
---   lines     the cart as it should be charged: unit prices after the percentage / amount offers, and a copy that a
---             buy-and-get offer makes free becomes its own line with price 0 («free»: true, «list_price» = what it would cost)
+--   lines     the cart as it should be charged: unit prices after the percentage / amount offers; and the copies a
+--             buy-and-get offer discounts come back as their own lines («list_price» = what they would cost, «free»: true
+--             when the discount is 100%, price 0)
 --   subtotal  the sum of the lines
 --   savings   what the offers took off the cart (compared with the unit prices that came in)
---   applied   which offers did something and how much each took off the free copies
+--   applied   which offers did something and how much each took off
+-- «Buy N, get M at D% off»: for every N+M copies of the offer's books in the cart (of the same book, unless the offer says
+-- otherwise) the M cheapest get D% off. The same copy is never discounted by two offers; when several offers cover a book
+-- the one that is worth the most per copy goes first.
 -- The order functions charge exactly these lines, so the total the customer pays, the order's items and the payment amount
 -- always agree.
 
@@ -201,7 +254,10 @@ DECLARE
   v_in      numeric[];
   v_price   numeric[];
   v_dig     boolean[];
-  v_free    int[];
+  v_used    int[];
+  v_tiers   jsonb := '{}'::jsonb;
+  v_blocked text[] := '{}';
+  v_base    numeric[];
   v_offer   record;
   v_prods   uuid[];
   v_elig    int[];
@@ -217,10 +273,14 @@ DECLARE
   v_subtotal numeric := 0;
   v_original numeric := 0;
   v_rem     int;
+  v_tk      text;
+  v_pct     numeric;
+  v_cnt     int;
+  v_unit    numeric;
   i         int;
 BEGIN
   IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array' OR jsonb_array_length(p_items) = 0 THEN
-    RETURN jsonb_build_object('lines', '[]'::jsonb, 'subtotal', 0, 'savings', 0, 'applied', '[]'::jsonb);
+    RETURN jsonb_build_object('lines', '[]'::jsonb, 'subtotal', 0, 'savings', 0, 'applied', '[]'::jsonb, 'coupon_blocked_by', '[]'::jsonb);
   END IF;
 
   WITH l AS (
@@ -244,8 +304,9 @@ BEGIN
          array_agg(j.qty ORDER BY j.ord),
          array_agg(j.unit_price ORDER BY j.ord),
          array_agg(public.offer_unit_price(j.product_id, j.is_digital, j.base_price, j.unit_price, v_channel, p_country) ORDER BY j.ord),
-         array_agg(j.is_digital ORDER BY j.ord)
-    INTO v_var, v_prod, v_qty, v_in, v_price, v_dig
+         array_agg(j.is_digital ORDER BY j.ord),
+         array_agg(j.base_price ORDER BY j.ord)
+    INTO v_var, v_prod, v_qty, v_in, v_price, v_dig, v_base
     FROM j;
 
   v_n := COALESCE(array_length(v_var, 1), 0);
@@ -253,9 +314,15 @@ BEGIN
     RAISE EXCEPTION 'منتج غير موجود في السلة.';
   END IF;
 
-  v_free := array_fill(0, ARRAY[v_n]);
+  v_used := array_fill(0, ARRAY[v_n]);
 
-  -- «Buy N, get M free», one offer after another; a copy made free by one offer is out of the next one's reach.
+  -- a percentage / amount offer that does not allow coupons and that sets a book's price blocks coupon codes on this order
+  FOR i IN 1 .. v_n LOOP
+    IF public.offer_blocks_coupon(v_prod[i], v_dig[i], v_base[i], v_price[i], v_channel, p_country) THEN
+      v_blocked := v_blocked || public.offer_blocking_names(v_prod[i], v_dig[i], v_channel, p_country);
+    END IF;
+  END LOOP;
+
   FOR v_offer IN
     SELECT o.*
       FROM public.discount_offers o
@@ -263,7 +330,7 @@ BEGIN
        AND o.is_active AND o.starts_at <= now() AND (o.ends_at IS NULL OR o.ends_at > now())
        AND o.channel IN ('all', v_channel)
        AND (o.country_id IS NULL OR o.country_id = p_country)
-     ORDER BY o.created_at, o.id
+     ORDER BY (o.get_discount * o.get_qty / (o.buy_qty + o.get_qty)) DESC, o.created_at, o.id
   LOOP
     SELECT COALESCE(array_agg(op.product_id), '{}') INTO v_prods
       FROM public.discount_offer_products op WHERE op.offer_id = v_offer.id;
@@ -272,7 +339,7 @@ BEGIN
       SELECT g FROM generate_series(1, v_n) g
        WHERE v_prod[g] = ANY (v_prods)
          AND (NOT v_dig[g] OR (v_offer.include_digital AND v_channel = 'web'))
-         AND v_qty[g] - v_free[g] > 0
+         AND v_qty[g] - v_used[g] > 0
        ORDER BY g);
     CONTINUE WHEN COALESCE(array_length(v_elig, 1), 0) = 0;
 
@@ -284,45 +351,62 @@ BEGIN
         SELECT g FROM unnest(v_elig) AS g
          WHERE NOT v_offer.same_product_only OR v_prod[g] = v_key
          ORDER BY g);
-      v_total := COALESCE((SELECT SUM(v_qty[g] - v_free[g]) FROM unnest(v_idx) AS g), 0);
+      v_total := COALESCE((SELECT SUM(v_qty[g] - v_used[g]) FROM unnest(v_idx) AS g), 0);
       v_k := (v_total / (v_offer.buy_qty + v_offer.get_qty)) * v_offer.get_qty;
       CONTINUE WHEN v_k <= 0;
 
       v_saved := 0;
       FOR v_r IN
-        SELECT g AS idx FROM unnest(v_idx) AS g, LATERAL generate_series(1, v_qty[g] - v_free[g]) AS u
+        SELECT g AS idx FROM unnest(v_idx) AS g, LATERAL generate_series(1, v_qty[g] - v_used[g]) AS u
          ORDER BY v_price[g], g
          LIMIT v_k
       LOOP
-        v_free[v_r.idx] := v_free[v_r.idx] + 1;
-        v_saved := v_saved + v_price[v_r.idx];
+        v_used[v_r.idx] := v_used[v_r.idx] + 1;
+        v_tk := v_r.idx::text || ':' || v_offer.get_discount::text;
+        v_tiers := jsonb_set(v_tiers, ARRAY[v_tk], to_jsonb(COALESCE((v_tiers ->> v_tk)::int, 0) + 1), true);
+        v_saved := v_saved + v_price[v_r.idx]
+                   - CASE WHEN v_offer.get_discount >= 100 THEN 0 ELSE round(v_price[v_r.idx] * (1 - v_offer.get_discount / 100), 2) END;
       END LOOP;
       v_off_sum := v_off_sum + v_saved;
     END LOOP;
 
+    IF v_off_sum > 0 AND NOT v_offer.allow_coupon THEN
+      v_blocked := v_blocked || v_offer.name;
+    END IF;
     IF v_off_sum > 0 THEN
-      v_applied := v_applied || jsonb_build_object('offer_id', v_offer.id, 'name', v_offer.name, 'kind', v_offer.kind, 'savings', v_off_sum);
+      v_applied := v_applied || jsonb_build_object(
+        'offer_id', v_offer.id, 'name', v_offer.name, 'kind', v_offer.kind, 'get_discount', v_offer.get_discount, 'savings', v_off_sum);
     END IF;
   END LOOP;
 
   FOR i IN 1 .. v_n LOOP
-    v_rem := v_qty[i] - v_free[i];
     v_original := v_original + v_in[i] * v_qty[i];
+    v_rem := v_qty[i] - v_used[i];
     IF v_rem > 0 THEN
       v_lines := v_lines || jsonb_build_object(
         'variant_id', v_var[i], 'product_id', v_prod[i], 'quantity', v_rem,
         'price_per_item', v_price[i], 'free', false);
       v_subtotal := v_subtotal + v_price[i] * v_rem;
     END IF;
-    IF v_free[i] > 0 THEN
+    -- the discounted copies of this line, the biggest discount first
+    FOR v_tk IN
+      SELECT k FROM jsonb_object_keys(v_tiers) AS k
+       WHERE split_part(k, ':', 1)::int = i
+       ORDER BY split_part(k, ':', 2)::numeric DESC
+    LOOP
+      v_pct  := split_part(v_tk, ':', 2)::numeric;
+      v_cnt  := (v_tiers ->> v_tk)::int;
+      v_unit := CASE WHEN v_pct >= 100 THEN 0 ELSE round(v_price[i] * (1 - v_pct / 100), 2) END;
       v_lines := v_lines || jsonb_build_object(
-        'variant_id', v_var[i], 'product_id', v_prod[i], 'quantity', v_free[i],
-        'price_per_item', 0, 'free', true, 'list_price', v_price[i]);
-    END IF;
+        'variant_id', v_var[i], 'product_id', v_prod[i], 'quantity', v_cnt,
+        'price_per_item', v_unit, 'free', v_pct >= 100, 'list_price', v_price[i], 'discount_percent', v_pct);
+      v_subtotal := v_subtotal + v_unit * v_cnt;
+    END LOOP;
   END LOOP;
 
   RETURN jsonb_build_object(
-    'lines', v_lines, 'subtotal', v_subtotal, 'savings', v_original - v_subtotal, 'applied', v_applied);
+    'lines', v_lines, 'subtotal', v_subtotal, 'savings', v_original - v_subtotal, 'applied', v_applied,
+    'coupon_blocked_by', (SELECT COALESCE(jsonb_agg(DISTINCT n), '[]'::jsonb) FROM unnest(v_blocked) AS n));
 END;
 $$;
 
@@ -334,7 +418,7 @@ GRANT EXECUTE ON FUNCTION public.apply_offers(jsonb, text, uuid) TO anon, authen
 -- through the two views below.
 
 CREATE OR REPLACE VIEW public.discount_offers_live WITH (security_invoker = false) AS
-SELECT o.id AS offer_id, o.name, o.kind, o.value, o.buy_qty, o.get_qty, o.same_product_only, o.include_digital,
+SELECT o.id AS offer_id, o.name, o.kind, o.value, o.buy_qty, o.get_qty, o.get_discount, o.same_product_only, o.include_digital, o.allow_coupon,
        o.channel, o.country_id, o.ends_at, op.product_id
   FROM public.discount_offers o
   JOIN public.discount_offer_products op ON op.offer_id = o.id
@@ -545,7 +629,7 @@ BEGIN
   END IF;
 
   INSERT INTO public.discount_offers AS o
-    (id, name, kind, value, buy_qty, get_qty, same_product_only, include_digital, channel, country_id, starts_at, ends_at, is_active)
+    (id, name, kind, value, buy_qty, get_qty, get_discount, same_product_only, include_digital, allow_coupon, channel, country_id, starts_at, ends_at, is_active)
   VALUES (
     v_id,
     btrim(p_data ->> 'name'),
@@ -553,8 +637,10 @@ BEGIN
     NULLIF(p_data ->> 'value', '')::numeric,
     NULLIF(p_data ->> 'buy_qty', '')::smallint,
     NULLIF(p_data ->> 'get_qty', '')::smallint,
-    COALESCE((p_data ->> 'same_product_only')::boolean, false),
+    NULLIF(p_data ->> 'get_discount', '')::numeric,
+    COALESCE((p_data ->> 'same_product_only')::boolean, true),
     COALESCE((p_data ->> 'include_digital')::boolean, false),
+    COALESCE((p_data ->> 'allow_coupon')::boolean, true),
     COALESCE(NULLIF(p_data ->> 'channel', ''), 'all'),
     NULLIF(p_data ->> 'country_id', '')::uuid,
     COALESCE(NULLIF(p_data ->> 'starts_at', '')::timestamptz, now()),
@@ -563,7 +649,8 @@ BEGIN
   )
   ON CONFLICT (id) DO UPDATE SET
     name = EXCLUDED.name, kind = EXCLUDED.kind, value = EXCLUDED.value, buy_qty = EXCLUDED.buy_qty, get_qty = EXCLUDED.get_qty,
-    same_product_only = EXCLUDED.same_product_only, include_digital = EXCLUDED.include_digital, channel = EXCLUDED.channel,
+    get_discount = EXCLUDED.get_discount,
+    same_product_only = EXCLUDED.same_product_only, include_digital = EXCLUDED.include_digital, allow_coupon = EXCLUDED.allow_coupon, channel = EXCLUDED.channel,
     country_id = EXCLUDED.country_id, starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at, is_active = EXCLUDED.is_active;
 
   DELETE FROM public.discount_offer_targets WHERE offer_id = v_id;

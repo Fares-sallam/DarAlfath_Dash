@@ -254,8 +254,10 @@ function OrderDetailModal({ orderId, onClose }: DetailModalProps) {
                             </span>
                           )}
 
-                          <span className="text-xs text-gray-400">
-                            الكمية: {item.quantity} × {item.price_per_item.toLocaleString()} {currency}
+                          <span className="text-xs text-gray-400" data-testid="order-item-price">
+                            {item.price_per_item === 0
+                              ? `الكمية: ${item.quantity} — مجانًا (عرض)`
+                              : `الكمية: ${item.quantity} × ${item.price_per_item.toLocaleString()} ${currency}`}
                           </span>
 
                           {item.discount_per_item > 0 && (

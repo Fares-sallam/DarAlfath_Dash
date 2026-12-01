@@ -1,14 +1,13 @@
 import { Link } from 'react-router-dom';
 import {
   Settings, BookOpen, ShoppingCart, Users, BookMarked,
-  Tag, Package, BarChart3, Truck, ShieldCheck, ChevronLeft
+  Tag, BarChart3, Truck, ShieldCheck, ChevronLeft
 } from 'lucide-react';
 
 const modules = [
   { id: 'settings', label: 'الإعدادات', description: 'إدارة إعدادات النظام والتطبيق', icon: Settings, path: '/settings', requiresAdmin: false, color: 'bg-blue-50', iconColor: 'text-blue-600' },
-  { id: 'coupons', label: 'إدارة الكوبونات', description: 'إنشاء وإدارة كوبونات الخصم', icon: Tag, path: '/coupons', requiresAdmin: true, color: 'bg-amber-50', iconColor: 'text-amber-600' },
+  { id: 'coupons', label: 'إدارة الكوبونات والخصم', description: 'كوبونات الخصم، وخصومات وعروض على الكتب والسلاسل والأقسام', icon: Tag, path: '/coupons', requiresAdmin: true, color: 'bg-amber-50', iconColor: 'text-amber-600' },
   { id: 'books', label: 'إدارة الكتب', description: 'إضافة وتعديل وحذف الكتب', icon: BookOpen, path: '/books', requiresAdmin: true, color: 'bg-indigo-50', iconColor: 'text-indigo-600' },
-  { id: 'discount', label: 'إدارة الكوبونات و الخصم', description: 'إدارة الخصومات والعروض الترويجية', icon: Package, path: '/coupons', requiresAdmin: true, color: 'bg-purple-50', iconColor: 'text-purple-600' },
   { id: 'orders', label: 'إدارة الطلبات', description: 'متابعة الطلبات وحالاتها', icon: ShoppingCart, path: '/orders', requiresAdmin: true, color: 'bg-green-50', iconColor: 'text-green-600' },
   { id: 'analytics', label: 'لوحة التحليلات', description: 'عرض الإحصائيات والتقارير', icon: BarChart3, path: '/analytics', requiresAdmin: true, color: 'bg-cyan-50', iconColor: 'text-cyan-600' },
   { id: 'catalog', label: 'السلاسل والتصنيفات', description: 'الأقسام والسلاسل والتصنيفات للموقع والتطبيق', icon: BookMarked, path: '/catalog', requiresAdmin: true, color: 'bg-orange-50', iconColor: 'text-orange-600' },

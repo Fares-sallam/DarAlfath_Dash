@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Layout from '@/components/layout/Layout';
+import DiscountOffersTab from '@/components/discounts/DiscountOffersTab';
 import ReportDownloadButton from '@/components/reports/ReportDownloadButton';
 import { COUPONS_REPORT_GROUPS } from '@/lib/reports/reportColumns';
 import { buildCouponsReport } from '@/lib/reports/builders/coupons';
@@ -117,7 +119,8 @@ const COUPON_CARDS: { status: (typeof COUPON_STATUSES)[number]; cls: string; bg:
   { status: 'لم يبدأ', cls: 'text-amber-600', bg: 'bg-amber-50' },
 ];
 
-export default function Coupons() {
+/** The coupon codes (what a customer types at checkout). */
+function CouponCodes() {
   const qc = useQueryClient();
   const { selectedCountry, currencySymbol } = useCountry();
 
@@ -242,11 +245,11 @@ export default function Coupons() {
   };
 
   return (
-    <Layout>
+    <>
       <div className="fade-in" dir="rtl">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div>
-            <h1 className="section-title">إدارة الكوبونات والخصم</h1>
+            <h2 className="section-title">كوبونات الخصم</h2>
             <p className="section-subtitle">
               إنشاء وإدارة كوبونات الخصم — {selectedCountry?.name ? `كوبونات ${selectedCountry.name}` : 'بيانات حقيقية من Supabase'}
             </p>
@@ -785,6 +788,50 @@ export default function Coupons() {
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+type CouponsTab = 'offers' | 'codes';
+
+/** «إدارة الكوبونات والخصم»: the discounts and offers on books, and the coupon codes. */
+export default function Coupons() {
+  const [params, setParams] = useSearchParams();
+  const tab: CouponsTab = params.get('tab') === 'offers' ? 'offers' : 'codes';
+  const go = (next: CouponsTab) => {
+    const p = new URLSearchParams(params);
+    if (next === 'codes') p.delete('tab'); else p.set('tab', next);
+    setParams(p, { replace: true });
+  };
+  const tabs: { id: CouponsTab; label: string; hint: string }[] = [
+    { id: 'codes', label: 'كوبونات الخصم', hint: 'أكواد يكتبها العميل عند الدفع' },
+    { id: 'offers', label: 'الخصومات والعروض', hint: 'خصم على كتب أو سلاسل أو أقسام، و«اشتري واحصل مجانًا»' },
+  ];
+
+  return (
+    <Layout>
+      <div dir="rtl">
+        <h1 className="section-title">إدارة الكوبونات والخصم</h1>
+        <div role="tablist" aria-label="أقسام إدارة الكوبونات والخصم" className="mt-3 mb-6 flex gap-2 flex-wrap">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              data-testid={`coupons-tab-${t.id}`}
+              title={t.hint}
+              onClick={() => go(t.id)}
+              className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+                tab === t.id ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {tab === 'offers' ? <DiscountOffersTab /> : <CouponCodes />}
+      </div>
     </Layout>
   );
 }

@@ -54,7 +54,7 @@ const navItems = [
   { id: 'customers', label: 'إدارة العملاء', icon: Users, path: '/customers', requiresAdmin: true },
   { id: 'catalog', label: 'السلاسل والتصنيفات', icon: BookMarked, path: '/catalog', requiresAdmin: true },
   { id: 'reviews', label: 'تقييمات العملاء', icon: Star, path: '/reviews', requiresAdmin: true },
-  { id: 'coupons', label: 'إدارة الكوبونات', icon: Tag, path: '/coupons', requiresAdmin: true },
+  { id: 'coupons', label: 'إدارة الكوبونات والخصم', icon: Tag, path: '/coupons', requiresAdmin: true },
   { id: 'inventory', label: 'إدارة المخزون', icon: Package, path: '/inventory', requiresAdmin: true },
   { id: 'analytics', label: 'لوحة التحليلات', icon: BarChart3, path: '/analytics', requiresAdmin: true },
   { id: 'shipping', label: 'إدارة الشحن', icon: Truck, path: '/shipping', requiresAdmin: true },

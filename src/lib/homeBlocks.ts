@@ -611,7 +611,7 @@ export interface BlockLook {
   layout: ShelfLayout;
   /** the band behind the block */
   background: BlockBackground;
-  /** whether the ornament divider is drawn above the block (the website only) */
+  /** whether the ornament divider is drawn above the block (the website and the app) */
   divider: DividerMode;
   /** the words of the shelf's link (null = the standard «عرض الكل») */
   linkLabel: string | null;
@@ -665,7 +665,7 @@ export type LookField = 'layout' | 'background' | 'divider' | 'link' | 'linkText
 /**
  * Which parts of the look a block can have. The series strip keeps its own tight place; a shelf has everything; a block that
  * is not a shelf has a band and a divider; a promo strip has its own colours; the automatic category shelves share their
- * link's words but each opens its own category. The app draws no dividers.
+ * link's words but each opens its own category. The app draws the same dividers as the website.
  */
 export function lookFieldsFor(block: Pick<HomeBlock, 'std' | 'kind'>, channel: HomeChannel): LookField[] {
   let fields: LookField[];
@@ -676,7 +676,7 @@ export function lookFieldsFor(block: Pick<HomeBlock, 'std' | 'kind'>, channel: H
     fields = ['layout', 'background', 'divider', 'link'];
   } else if (block.kind === OFFERS_BANNER_KIND) fields = ['background', 'divider'];
   else fields = ['divider'];
-  return channel === 'app' ? fields.filter((f) => f !== 'divider') : fields;
+  return fields;
 }
 
 /** The look with everything the block has no use for put back to the standard (so a stale value never lingers). */

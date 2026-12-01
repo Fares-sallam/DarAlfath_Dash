@@ -278,8 +278,8 @@ describe('the look of a block', () => {
     expect(web(null, 'book-shelf')).toContain('layout');
     expect(web(null, 'promo')).toEqual(['divider']);
     // the app draws no dividers
-    expect(lookFieldsFor({ std: 'new-arrivals', kind: 'standard' }, 'app')).toEqual(['layout', 'background', 'link']);
-    expect(lookFieldsFor({ std: null, kind: 'promo' }, 'app')).toEqual([]);
+    expect(lookFieldsFor({ std: 'new-arrivals', kind: 'standard' }, 'app')).toEqual(['layout', 'background', 'divider', 'link']);
+    expect(lookFieldsFor({ std: null, kind: 'promo' }, 'app')).toEqual(['divider']);
   });
 
   it('puts back to the standard what a block has no use for', () => {

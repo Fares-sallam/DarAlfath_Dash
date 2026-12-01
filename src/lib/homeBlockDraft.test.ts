@@ -74,9 +74,9 @@ describe('the look in the form', () => {
     const draft = { ...draftFromBlock(offers), look: { layout: 'grid' as const, background: 'mint' as const, divider: 'none' as const, linkLabel: 'شوف الكل', linkHidden: false, linkUrl: '/search' } };
     const made = blockFromDraft(draft, offers, 'web', 0);
     expect(made).toMatchObject({ ok: true, block: { config: { look: { layout: 'grid', background: 'mint', divider: 'none', link_label: 'شوف الكل', link_url: '/search' } } } });
-    // the app has no dividers
+    // the app draws the same dividers as the website
     const app = blockFromDraft(draft, offers, 'app', 0);
-    if ('block' in app) expect((app.block.config.look as Record<string, unknown>).divider).toBeUndefined();
+    if ('block' in app) expect((app.block.config.look as Record<string, unknown>).divider).toBe('none');
     // the series strip has no look at all
     const departments = saved({ key: 'departments', std: 'departments', kind: 'standard', title: null, config: {} });
     const none = blockFromDraft({ ...draftFromBlock(departments), look: draft.look }, departments, 'web', 0);

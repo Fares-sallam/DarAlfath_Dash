@@ -48,7 +48,7 @@ describe('defaults are how things were designed', () => {
 describe('reading what was saved', () => {
   it('keeps explicit choices and fills the rest', () => {
     const r = resolveDisplay({ card: { show: { share: { web: false }, isNew: { web: true, app: true } }, newDays: 14, tilt: false } });
-    expect(r.card.show.share).toEqual({ web: false, app: false });
+    expect(r.card.show.share).toEqual({ web: false, app: true }); // the app's share button is on by default too
     expect(r.card.show.isNew).toEqual({ web: true, app: true });
     expect(r.card.show.rating).toEqual({ web: true, app: true });
     expect(r.card.newDays).toBe(14);

@@ -8,7 +8,7 @@ import type { AppControl } from '@/lib/appControl';
 import AppHomePreview from '@/components/preview/AppHomePreview';
 
 /** Edits the exact home-layout row, never a second all-books setting. */
-export default function AppHomeControls({ control, onMirrorChange }: { control: AppControl; onMirrorChange: (on: boolean) => void }) {
+export default function AppHomeControls({ control, onMirrorChange, mirrorSupported = true }: { control: AppControl; onMirrorChange: (on: boolean) => void; mirrorSupported?: boolean }) {
   const app = useHomeLayoutRows('app');
   const web = useHomeLayoutRows('web');
   const apply = useApplyHomeLayout();
@@ -23,7 +23,8 @@ export default function AppHomeControls({ control, onMirrorChange }: { control: 
     <div className="border-b pb-4 space-y-3">
       <h2 className="font-bold text-gray-800">ترتيب التطبيق مثل الموقع</h2>
       <p className="text-sm text-gray-600">التطبيق يتبع ترتيب بلوكات الموقع والكتب والسلاسل والتصنيفات والقوائم. المكتبة الإلكترونية وجميع الكتب يفضلوا خاصين بالتطبيق، وجميع الكتب دايمًا في الآخر. لو قفلت الاختيار، يرجع لترتيب التطبيق المستقل.</p>
-      <Switch checked={control.mirrorWeb} onChange={onMirrorChange} label="ترتيب التطبيق مثل الموقع" />
+      <Switch checked={control.mirrorWeb} disabled={!mirrorSupported} onChange={onMirrorChange} label="ترتيب التطبيق مثل الموقع" />
+      {!mirrorSupported && <p role="status" data-testid="mirror-migration-needed" className="text-sm text-amber-700">تفعيل ترتيب الموقع محتاج تحديث قاعدة البيانات. باقي إعدادات التطبيق شغّالة عادي.</p>}
     </div>
     <div className="space-y-3" data-testid="app-all-books-control">
       <h2 className="font-bold text-gray-800">جميع الكتب في التطبيق</h2>

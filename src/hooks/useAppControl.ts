@@ -1,33 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
-import { APP_CONTROL_COLUMNS, DEFAULT_APP_CONTROL, appControlToRow, resolveAppControl, type AppControl } from '@/lib/appControl';
+import { appControlToRow, type AppControl } from '@/lib/appControl';
+import { readAppControlAdmin, type AppControlAdminData } from '@/lib/appControlAdminRead';
 import { maintenanceOff } from '@/lib/appControlDraft';
 
 /* What «التحكم في التطبيق» edits: app_control, one row (the maintenance screen, the forced / recommended update, the pop-up).
    The app reads the same row and acts on it. */
 
-export interface AppControlAdminData {
-  control: AppControl;
-  revision: string | null;
-  /** The table is not in the database yet (the migration has not been applied): the page says so and does not save. */
-  tableMissing: boolean;
-}
-
 const KEY = ['app-control-admin'];
-
-/** PostgREST answers a table it does not know with PGRST205 (or Postgres with 42P01). */
-const isMissingTable = (error: { code?: string } | null) => error?.code === 'PGRST205' || error?.code === '42P01';
 
 export function useAppControlAdmin() {
   return useQuery({
     queryKey: KEY,
-    queryFn: async (): Promise<AppControlAdminData> => {
-      const { data, error } = await supabase.from('app_control').select(`${APP_CONTROL_COLUMNS}, updated_at`).eq('id', 1).maybeSingle();
-      if (isMissingTable(error)) return { control: DEFAULT_APP_CONTROL, revision: null, tableMissing: true };
-      if (error) throw error;
-      return { control: resolveAppControl(data), revision: data?.updated_at ?? null, tableMissing: false };
-    },
+    queryFn: () => readAppControlAdmin(columns => supabase.from('app_control').select(columns).eq('id', 1).maybeSingle()),
     staleTime: 0,
   });
 }
@@ -36,8 +22,10 @@ export function useSaveAppControl() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ control, revision }: { control: AppControl; revision: string | null }) => {
+      const payload = appControlToRow(control);
+      if (qc.getQueryData<AppControlAdminData>(KEY)?.mirrorSupported === false) delete payload.mirror_web;
       const { error } = await supabase.rpc('control_save', {
-        p_scope: 'app_control', p_expected: revision, p_payload: appControlToRow(control),
+        p_scope: 'app_control', p_expected: revision, p_payload: payload,
       });
       if (error) throw error;
     },

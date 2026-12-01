@@ -191,7 +191,7 @@ export default function AppControlAdmin() {
             )}
             <button
               type="button"
-              onClick={() => setDraft(DEFAULT_APP_CONTROL)}
+              onClick={() => setDraft({ ...DEFAULT_APP_CONTROL, mirrorWeb: data?.mirrorSupported === true })}
               disabled={isDefault}
               data-testid="app-control-reset"
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40"
@@ -224,7 +224,7 @@ export default function AppControlAdmin() {
               <AppControlPreview control={draft} notice={notice} onNoticeChange={setNotice} />
             </PreviewDock>
           <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-1 xl:col-start-1 xl:row-start-1 min-w-0">
-            <AppHomeControls control={draft} onMirrorChange={mirrorWeb => setDraft(d => ({ ...d, mirrorWeb }))} />
+            <AppHomeControls control={draft} mirrorSupported={data?.mirrorSupported === true} onMirrorChange={mirrorWeb => setDraft(d => ({ ...d, mirrorWeb }))} />
             {/* ── maintenance ── */}
             <Section
               title="شاشة الصيانة"

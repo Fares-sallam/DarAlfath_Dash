@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Layout from '@/components/layout/Layout';
 import DiscountOffersTab from '@/components/discounts/DiscountOffersTab';
+import CartReminderTab from '@/components/discounts/CartReminderTab';
 import ReportDownloadButton from '@/components/reports/ReportDownloadButton';
 import { COUPONS_REPORT_GROUPS } from '@/lib/reports/reportColumns';
 import { buildCouponsReport } from '@/lib/reports/builders/coupons';
@@ -792,12 +793,13 @@ function CouponCodes() {
   );
 }
 
-type CouponsTab = 'offers' | 'codes';
+type CouponsTab = 'offers' | 'codes' | 'cart';
 
 /** «إدارة الكوبونات والخصم»: the discounts and offers on books, and the coupon codes. */
 export default function Coupons() {
   const [params, setParams] = useSearchParams();
-  const tab: CouponsTab = params.get('tab') === 'offers' ? 'offers' : 'codes';
+  const tabParam = params.get('tab');
+  const tab: CouponsTab = tabParam === 'offers' || tabParam === 'cart' ? tabParam : 'codes';
   const go = (next: CouponsTab) => {
     const p = new URLSearchParams(params);
     if (next === 'codes') p.delete('tab'); else p.set('tab', next);
@@ -806,6 +808,7 @@ export default function Coupons() {
   const tabs: { id: CouponsTab; label: string; hint: string }[] = [
     { id: 'codes', label: 'كوبونات الخصم', hint: 'أكواد يكتبها العميل عند الدفع' },
     { id: 'offers', label: 'الخصومات والعروض', hint: 'خصم على كتب أو سلاسل أو أقسام، و«اشتري واحصل مجانًا»' },
+    { id: 'cart', label: 'تذكير السلة', hint: 'تذكير العميل اللي سابوا كتب في سلته، بإيميل وبشريط في الموقع' },
   ];
 
   return (
@@ -830,7 +833,7 @@ export default function Coupons() {
             </button>
           ))}
         </div>
-        {tab === 'offers' ? <DiscountOffersTab /> : <CouponCodes />}
+        {tab === 'offers' ? <DiscountOffersTab /> : tab === 'cart' ? <CartReminderTab /> : <CouponCodes />}
       </div>
     </Layout>
   );

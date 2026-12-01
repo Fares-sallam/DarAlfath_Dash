@@ -395,7 +395,7 @@ export default function HomeBlocksEditor({ channel }: { channel: HomeChannel }) 
     {previewOpen && (
       <div className="mt-6 xl:mt-0">
         <StickyColumn testId="home-preview-sticky">
-          <HomePreview channel={channel} blocks={draftView.blocks} extraRows={stripRows} focus={draftView.focus} nameOf={nameOf} device={previewDevice} onDeviceChange={setPreviewDevice} />
+          <HomePreview channel={channel} blocks={draftView.blocks} extraRows={stripRows} focus={draftView.focus} device={previewDevice} onDeviceChange={setPreviewDevice} />
         </StickyColumn>
       </div>
     )}

@@ -162,23 +162,23 @@ describe('the offers banner form', () => {
     expect(made.ok).toBe(true);
     if (made.ok) {
       expect(made.block).toMatchObject({ kind: 'offers-banner', title: null, subtitle: null, limit: null, nodeId: null, sortOrder: 2, visible: true });
-      expect(made.block.config).toMatchObject({ banner: { source: 'all', countdown: true, books_count: true, show_all_link: true, tone: 'brand' } });
+      expect(made.block.config).toMatchObject({ banner: { source: 'all', countdown: true, books_count: true, show_all_link: true, tone: 'brand', layout: 'cards', size: 'md', speed: 'normal' } });
     }
   });
 
   it('keeps the words, the number of cards, the picked offers, the button and the dates, and reads them back', () => {
     const draft = {
       ...newDraft('offers-banner'), title: ' عروض الجمعة ', subtitle: 'لفترة محدودة', limit: '3', startsAt: '2026-12-01T00:00', devices: 'mobile' as const,
-      banner: { source: 'picked' as const, offerIds: [OFFER], countdown: false, booksCount: true, showAllLink: false, buttonLabel: 'شوف العرض', tone: 'dark' as const },
+      banner: { source: 'picked' as const, offerIds: [OFFER], countdown: false, booksCount: true, showAllLink: false, buttonLabel: 'شوف العرض', tone: 'dark' as const, layout: 'ticker' as const, size: 'sm' as const, speed: 'fast' as const },
     };
     const made = blockFromDraft(draft, null, 'web', 5);
     expect(made.ok).toBe(true);
     if (!made.ok) return;
     expect(made.block).toMatchObject({ title: 'عروض الجمعة', subtitle: 'لفترة محدودة', limit: 3 });
     expect(made.block.window).toMatchObject({ devices: 'mobile' });
-    expect(made.block.config).toMatchObject({ banner: { source: 'picked', offer_ids: [OFFER], countdown: false, show_all_link: false, tone: 'dark', button_label: 'شوف العرض' } });
+    expect(made.block.config).toMatchObject({ banner: { source: 'picked', offer_ids: [OFFER], countdown: false, show_all_link: false, tone: 'dark', button_label: 'شوف العرض', layout: 'ticker', size: 'sm', speed: 'fast' } });
     const again = draftFromBlock({ ...made.block, key: 'block:z' });
-    expect(again.banner).toMatchObject({ source: 'picked', offerIds: [OFFER], countdown: false, showAllLink: false, buttonLabel: 'شوف العرض', tone: 'dark' });
+    expect(again.banner).toMatchObject({ source: 'picked', offerIds: [OFFER], countdown: false, showAllLink: false, buttonLabel: 'شوف العرض', tone: 'dark', layout: 'ticker', size: 'sm', speed: 'fast' });
     expect(again.limit).toBe('3');
   });
 

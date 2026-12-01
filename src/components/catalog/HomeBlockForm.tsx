@@ -14,6 +14,7 @@ import {
   TILE_ICONS, TILE_ICON_SIDES, TILE_SHAPES, TILE_SIZES, TILE_WEIGHTS, DEFAULT_TILE, blockDefaults, isTileColor, lookFieldsFor, tileContrast,
   type TileAlign, type TileFont, type TileIconKind, type TileIconSide, type TileShape, type TileSettings, type TileSize, type TileWeight,
   type BannerSource, type OffersBannerSettings, type BlockBackground, type BlockLook, type Devices, type DividerMode, type FilterSource, type HomeChannel, type PromoTone, type ShelfLayout,
+  BANNER_LAYOUTS, BANNER_SIZES, BANNER_SPEEDS, type BannerLayout, type BannerSize, type BannerSpeed,
 } from '@/lib/homeBlocks';
 import { reorderRelative, stepInList } from '@/lib/dragSort';
 import { SHELF_KIND } from '@/lib/homeShelves';
@@ -186,6 +187,36 @@ function OffersBannerFields({ banner, onChange }: { banner: OffersBannerSettings
   return (
     <fieldset className="rounded-xl border border-gray-200 bg-white p-4 space-y-4" data-testid="banner-fields">
       <legend className="px-2 text-sm font-bold text-gray-700">إعدادات البانر</legend>
+
+      <div className="space-y-3" data-testid="banner-look">
+        <div data-testid="banner-layout">
+          <span className="block text-sm font-semibold text-gray-700 mb-1.5">الشكل</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="group" aria-label="الشكل">
+            {(Object.keys(BANNER_LAYOUTS) as BannerLayout[]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={banner.layout === k}
+                data-value={k}
+                onClick={() => set({ layout: k })}
+                className={`text-start rounded-xl border px-3 py-2 transition-colors ${banner.layout === k ? 'border-blue-500 bg-blue-50' : 'border-gray-200 bg-white hover:bg-gray-50'}`}
+              >
+                <span className={`block text-sm ${banner.layout === k ? 'font-bold text-blue-700' : 'font-semibold text-gray-700'}`}>{BANNER_LAYOUTS[k].label}</span>
+                <span className="block text-xs text-gray-400 mt-0.5">{BANNER_LAYOUTS[k].hint}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Choice<BannerSize> label="الحجم" value={banner.size} options={BANNER_SIZES} onChange={(size) => set({ size })} testId="banner-size" />
+          {banner.layout !== 'cards' && (
+            <Choice<BannerSpeed> label={banner.layout === 'ticker' ? 'سرعة الحركة' : 'كل قد إيه يتغيّر العرض'} value={banner.speed} options={BANNER_SPEEDS} onChange={(speed) => set({ speed })} testId="banner-speed" />
+          )}
+        </div>
+        {(banner.layout === 'ticker' || banner.layout === 'bar') && (
+          <p className="text-xs text-gray-400" data-testid="banner-slim-note">الشريط الصغير بيعرض اسم العرض وخصمه والوقت المتبقي، والعرض كله رابط لصفحة العروض (من غير زرار ولا عدد كتب).</p>
+        )}
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <label className="block md:col-span-2">

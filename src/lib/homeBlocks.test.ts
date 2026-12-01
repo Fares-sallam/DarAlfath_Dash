@@ -372,16 +372,23 @@ describe('the offers banner block', () => {
   it('reads the standard settings from a row with none, and ignores anything unreadable', () => {
     expect(offersBannerOf(null)).toEqual(DEFAULT_OFFERS_BANNER);
     expect(offersBannerOf({ banner: 'nonsense' })).toEqual(DEFAULT_OFFERS_BANNER);
-    expect(offersBannerOf({ banner: { source: 'x', tone: 'neon', countdown: 'yes', offer_ids: 'nope' } })).toEqual(DEFAULT_OFFERS_BANNER);
+    expect(offersBannerOf({ banner: { source: 'x', tone: 'neon', countdown: 'yes', offer_ids: 'nope', layout: 'carousel', size: 'xl', speed: 'warp' } })).toEqual(DEFAULT_OFFERS_BANNER);
+  });
+
+  it('knows the four shapes, the three sizes and the speeds, and an older banner (saved before them) is the cards', () => {
+    for (const layout of ['cards', 'slider', 'ticker', 'bar'] as const) expect(offersBannerOf({ banner: { layout } }).layout).toBe(layout);
+    for (const size of ['sm', 'md', 'lg'] as const) expect(offersBannerOf({ banner: { size } }).size).toBe(size);
+    for (const speed of ['off', 'slow', 'normal', 'fast'] as const) expect(offersBannerOf({ banner: { speed } }).speed).toBe(speed);
+    expect(offersBannerOf({ banner: { source: 'all', tone: 'dark' } })).toMatchObject({ layout: 'cards', size: 'md', speed: 'normal', tone: 'dark' });
   });
 
   it('writes every choice and reads it back the same', () => {
-    const settings = { source: 'picked' as const, offerIds: [ID2, ID1], countdown: false, booksCount: false, showAllLink: false, buttonLabel: 'اشتري الآن', tone: 'dark' as const };
+    const settings = { source: 'picked' as const, offerIds: [ID2, ID1], countdown: false, booksCount: false, showAllLink: false, buttonLabel: 'اشتري الآن', tone: 'dark' as const, layout: 'slider' as const, size: 'lg' as const, speed: 'slow' as const };
     const config = offersBannerConfig(settings);
-    expect(config).toEqual({ banner: { source: 'picked', offer_ids: [ID2, ID1], countdown: false, books_count: false, show_all_link: false, tone: 'dark', button_label: 'اشتري الآن' } });
+    expect(config).toEqual({ banner: { source: 'picked', offer_ids: [ID2, ID1], countdown: false, books_count: false, show_all_link: false, tone: 'dark', button_label: 'اشتري الآن', layout: 'slider', size: 'lg', speed: 'slow' } });
     expect(offersBannerOf(config)).toEqual(settings);
     // picked offers are only written for a picked banner, and an empty button word is not written
-    expect(offersBannerConfig({ ...DEFAULT_OFFERS_BANNER, offerIds: [ID1] })).toEqual({ banner: { source: 'all', countdown: true, books_count: true, show_all_link: true, tone: 'brand' } });
+    expect(offersBannerConfig({ ...DEFAULT_OFFERS_BANNER, offerIds: [ID1] })).toEqual({ banner: { source: 'all', countdown: true, books_count: true, show_all_link: true, tone: 'brand', layout: 'cards', size: 'md', speed: 'normal' } });
     expect(configFor(OFFERS_BANNER_KIND, { banner: settings })).toEqual(config);
   });
 

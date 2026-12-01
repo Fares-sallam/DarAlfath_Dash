@@ -17,7 +17,19 @@ export interface NodePageForm {
   textPos: IntroTextPos;
   pageLayout: PageLayout;
   stripsLimit: number;
+  /** the strip of sub-categories with pictures under the page's name and text */
+  childStripShow: boolean;
+  childStripAuto: boolean;
+  childStripSecs: number;
+  /** the pictures of the node's sub-categories as they are now in the form (node id → address, null = none) */
+  childImages: Record<string, string | null>;
 }
+
+/** What the website may be shown while a page is being edited: the node's own fields, and the sub-categories' pictures. */
+export type NodePagePreviewFields = Partial<CatalogNode> & { child_images?: Record<string, string | null> };
+
+export const SECS_MIN = 1;
+export const SECS_MAX = 10;
 
 export const FONT_MIN = 12;
 export const FONT_MAX = 40;
@@ -32,7 +44,7 @@ export function mediaChoiceOf(node: Pick<CatalogNode, 'intro_media' | 'video_url
   return node.intro_media;
 }
 
-export function formFromNode(node: CatalogNode): NodePageForm {
+export function formFromNode(node: CatalogNode, children: readonly Pick<CatalogNode, 'id' | 'image_url'>[] = []): NodePageForm {
   return {
     media: mediaChoiceOf(node),
     videoUrl: node.video_url ?? '',
@@ -46,11 +58,15 @@ export function formFromNode(node: CatalogNode): NodePageForm {
     textPos: node.intro_text_pos ?? 'side',
     pageLayout: node.page_layout,
     stripsLimit: node.strips_limit,
+    childStripShow: node.child_strip_show ?? false,
+    childStripAuto: node.child_strip_auto ?? true,
+    childStripSecs: node.child_strip_secs ?? 1,
+    childImages: Object.fromEntries(children.map((child) => [child.id, child.image_url ?? null])),
   };
 }
 
 /** What the website may be shown while this is being edited (its own whitelist re-checks all of it). */
-export function previewFields(form: NodePageForm): Partial<CatalogNode> {
+export function previewFields(form: NodePageForm): NodePagePreviewFields {
   return {
     intro_ar: form.introAr.trim() || null,
     intro_en: form.introEn.trim() || null,
@@ -64,6 +80,10 @@ export function previewFields(form: NodePageForm): Partial<CatalogNode> {
     intro_text_pos: form.textPos,
     page_layout: form.pageLayout,
     strips_limit: clamp(form.stripsLimit, 1, 60),
+    child_strip_show: form.childStripShow,
+    child_strip_auto: form.childStripAuto,
+    child_strip_secs: clamp(form.childStripSecs, SECS_MIN, SECS_MAX),
+    child_images: form.childImages,
   };
 }
 
@@ -76,15 +96,27 @@ export function nodePagePatch(node: CatalogNode, form: NodePageForm): Partial<Ca
   const before = previewFields(formFromNode(node)) as Record<string, unknown>;
   const patch: Partial<CatalogNode> = {};
   Object.keys(next).forEach((key) => {
-    if (key === 'intro_media') return;
+    if (key === 'intro_media' || key === 'child_images') return;
     if (before[key] !== next[key]) (patch as Record<string, unknown>)[key] = next[key];
   });
   if (form.media !== mediaChoiceOf(node)) patch.intro_media = form.media;
   return patch;
 }
 
-export function nodePageProblems(form: NodePageForm): { video?: string; strips?: string } {
-  const out: { video?: string; strips?: string } = {};
+/** The sub-categories whose picture was changed in the form: each one's own record gets the new address (or none). */
+export function childImagePatches(children: readonly Pick<CatalogNode, 'id' | 'image_url'>[], form: NodePageForm): { id: string; patch: { image_url: string | null } }[] {
+  const out: { id: string; patch: { image_url: string | null } }[] = [];
+  for (const child of children) {
+    if (!(child.id in form.childImages)) continue;
+    const next = form.childImages[child.id] ?? null;
+    if (next !== (child.image_url ?? null)) out.push({ id: child.id, patch: { image_url: next } });
+  }
+  return out;
+}
+
+export function nodePageProblems(form: NodePageForm): { video?: string; strips?: string; secs?: string } {
+  const out: { video?: string; strips?: string; secs?: string } = {};
+  if (!Number.isFinite(form.childStripSecs) || form.childStripSecs < SECS_MIN || form.childStripSecs > SECS_MAX) out.secs = `مدة الحركة من ${SECS_MIN} لـ ${SECS_MAX} ثواني`;
   if (form.videoUrl.trim() && !/^https:\/\/\S+$/i.test(form.videoUrl.trim())) out.video = 'رابط الفيديو لازم يبدأ بـ https://';
   if (!Number.isFinite(form.stripsLimit) || form.stripsLimit < 1 || form.stripsLimit > 60) out.strips = 'عدد الكتب في الشريط من 1 لـ 60';
   return out;

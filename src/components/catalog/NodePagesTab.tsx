@@ -4,12 +4,13 @@ import { toast } from 'sonner';
 import LiveFrame from '@/components/preview/LiveFrame';
 import { Pills, PreviewShell } from '@/components/preview/PreviewControls';
 import PreviewDock from '@/components/preview/PreviewDock';
-import { useCatalogNodes, useUpdateNode } from '@/hooks/useCatalog';
-import { NODE_TYPE_LABELS, PAGE_LAYOUT_LABELS, buildTree, type CatalogNode, type IntroAlign, type IntroTextPos, type NodeType, type PageLayout } from '@/lib/catalogTree';
+import { Switch } from '@/components/ads/CategoryBarSection';
+import { useCatalogCounts, useCatalogNodes, useUpdateNode } from '@/hooks/useCatalog';
+import { NODE_TYPE_LABELS, PAGE_LAYOUT_LABELS, buildTree, childrenOf, type CatalogNode, type IntroAlign, type IntroTextPos, type NodeType, type PageLayout } from '@/lib/catalogTree';
 import { STOREFRONT_URL } from '@/lib/storefront';
 import { SITE_PREVIEW_READY, buildNodePageMessage, siteOrigin, sitePreviewUrl } from '@/lib/livePreview';
 import {
-  FONT_MAX, FONT_MIN, PAD_MAX, formFromNode, nodePagePatch, nodePageProblems, pageSummary, previewFields, type MediaChoice, type NodePageForm,
+  FONT_MAX, FONT_MIN, PAD_MAX, SECS_MAX, SECS_MIN, childImagePatches, formFromNode, nodePagePatch, nodePageProblems, pageSummary, previewFields, type MediaChoice, type NodePageForm,
 } from '@/lib/nodePageDraft';
 import NodePagePanel from './NodePagePanel';
 import PicturePicker from './PicturePicker';
@@ -56,6 +57,7 @@ function Amount({ label, value, min, max, unit = 'px', onChange, testId }: { lab
  */
 export default function NodePagesTab({ openNodeId, onOpened }: { openNodeId?: string | null; onOpened?: () => void }) {
   const { data: nodes = [], isLoading } = useCatalogNodes();
+  const { data: counts } = useCatalogCounts();
   const update = useUpdateNode();
 
   const [nodeId, setNodeId] = useState<string | null>(null);
@@ -71,25 +73,33 @@ export default function NodePagesTab({ openNodeId, onOpened }: { openNodeId?: st
   }, [openNodeId, nodes, onOpened]);
 
   const node = nodes.find((n) => n.id === nodeId) ?? null;
-  const base = node ? formFromNode(node) : null;
-  const baseKey = node ? `${node.id}|${node.updated_at}` : '';
-  useEffect(() => { setForm(node ? formFromNode(node) : null); }, [baseKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the nodes under this page: each one is a card of the sub-categories strip, with its own picture
+  const children = useMemo(() => (node ? childrenOf(nodes, node.id, 'web') : []), [nodes, node]);
+  const base = node ? formFromNode(node, children) : null;
+  const baseKey = node ? `${node.id}|${node.updated_at}|${children.map((c) => `${c.id}:${c.image_url ?? ''}`).join(',')}` : '';
+  useEffect(() => { setForm(node ? formFromNode(node, children) : null); }, [baseKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = useMemo(() => buildTree(nodes, 'web', new Set(nodes.map((n) => n.id)), query), [nodes, query]);
-  const dirty = !!node && !!form && Object.keys(nodePagePatch(node, form)).length > 0;
+  const childPatches = useMemo(() => (form ? childImagePatches(children, form) : []), [children, form]);
+  const dirty = !!node && !!form && (Object.keys(nodePagePatch(node, form)).length > 0 || childPatches.length > 0);
   const problems = form ? nodePageProblems(form) : {};
   const hasProblems = Object.keys(problems).length > 0;
 
   const set = (patch: Partial<NodePageForm>) => setForm((current) => (current ? { ...current, ...patch } : current));
+  // an upload finishes later than the click that started it: build on the form as it is NOW, not as it was then
+  const setChildImage = (id: string, next: string | null) =>
+    setForm((current) => (current ? { ...current, childImages: { ...current.childImages, [id]: next } } : current));
 
   const message = useMemo(() => (node && form ? buildNodePageMessage(node.id, node.type, previewFields(form)) : null), [node, form]);
 
   const onSave = async () => {
     if (!node || !form) return;
-    if (hasProblems) { toast.error(problems.video ?? problems.strips ?? 'راجع الخانات'); return; }
+    if (hasProblems) { toast.error(problems.video ?? problems.strips ?? problems.secs ?? 'راجع الخانات'); return; }
     const patch = nodePagePatch(node, form);
-    if (Object.keys(patch).length === 0) return;
-    await update.mutateAsync({ id: node.id, patch });
+    if (Object.keys(patch).length === 0 && childPatches.length === 0) return;
+    if (Object.keys(patch).length > 0) await update.mutateAsync({ id: node.id, patch });
+    // each sub-category's picture is written on that sub-category itself (the same picture the app and the cards use)
+    for (const { id, patch: picture } of childPatches) await update.mutateAsync({ id, patch: picture });
     toast.success('اتحفظ. صفحة القسم بتتغيّر في الموقع خلال دقيقة');
   };
 
@@ -198,7 +208,60 @@ export default function NodePagesTab({ openNodeId, onOpened }: { openNodeId?: st
         </div>
       </Block>
 
-      <Block title="4. الكتب تحت" hint="بعد الاسم والكلام والميديا بتيجي الكتب. رتّب الأشرطة أو اخفي اللي مش عايزه (الترتيب والإخفاء بيتحفظوا فورًا)." testId="pages-books">
+      <Block
+        title="4. شريط التصنيفات الفرعية بالصور"
+        hint="شريط صور بأسماء التصنيفات اللي جوه الصفحة دي، بيظهر بعد الكلام التعريفي على طول وقبل أشرطة الكتب. الضغط على أي تصنيف بيفتح كتبه مباشرة."
+        testId="pages-children"
+      >
+        <div className="flex items-center justify-between gap-3 bg-gray-50 rounded-xl px-3 py-2.5">
+          <span className="text-sm font-semibold text-gray-800">إظهار الشريط في صفحة «{node.name_ar}»</span>
+          <Switch checked={form.childStripShow} onChange={(childStripShow) => set({ childStripShow })} label="إظهار شريط التصنيفات الفرعية" />
+        </div>
+        {!form.childStripShow && <p className="text-[11px] text-gray-400" data-testid="child-strip-off-note">الشريط مقفول، فالصفحة بتظهر من غيره. شغّله وشوف شكله في المعاينة قبل ما تحفظ.</p>}
+        {form.childStripShow && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3 bg-gray-50 rounded-xl px-3 py-2.5">
+              <span className="text-sm font-semibold text-gray-800">يتحرك لوحده (كارت كارت ويرجع من الأول لما يخلص)</span>
+              <Switch checked={form.childStripAuto} onChange={(childStripAuto) => set({ childStripAuto })} label="يتحرك لوحده" />
+            </div>
+            {form.childStripAuto && (
+              <div>
+                <Amount label="كل كام ثانية" value={form.childStripSecs} min={SECS_MIN} max={SECS_MAX} unit="ثانية" onChange={(childStripSecs) => set({ childStripSecs })} testId="field-child-secs" />
+                {problems.secs && <span className="text-[11px] text-red-600 font-medium" data-testid="child-secs-problem">{problems.secs}</span>}
+                <p className="text-[11px] text-gray-400 mt-1">بيقف لما الزائر يحط الماوس عليه أو يسحبه بإيده، ومبيتحركش لو جهازه طالب تقليل الحركة.</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="space-y-2" data-testid="child-pictures">
+          <h4 className="text-xs font-bold text-gray-700">صورة كل تصنيف</h4>
+          {children.length === 0 && <p className="text-[11px] text-gray-400" data-testid="child-none">الصفحة دي مفيهاش تصنيفات جواها، فمفيش شريط يتعرض. ضيف تصنيفات من «الشجرة».</p>}
+          {children.map((child) => {
+            const total = counts?.get(child.id)?.total;
+            const why = !child.is_active || !child.show_web ? 'مقفول أو مخفي عن الموقع' : !child.show_as_strip ? 'مخفي من أشرطة الصفحة' : total === 0 ? 'مفيهوش كتب' : null;
+            return (
+              <div key={child.id} className="flex items-center gap-3 border border-gray-100 rounded-xl px-3 py-2" data-testid="child-picture-row" data-node-id={child.id}>
+                <PicturePicker
+                  value={form.childImages[child.id] ?? null}
+                  onChange={(next) => setChildImage(child.id, next)}
+                  label={`صورة ${child.name_ar}`}
+                  testId={`child-picture-${child.id}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-gray-800 truncate">{child.name_ar}</p>
+                  <p className="text-[11px] text-gray-400">{typeof total === 'number' ? `${total} كتاب` : ''}</p>
+                </div>
+                {why && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700" data-testid="child-hidden-chip">مش هيظهر: {why}</span>}
+                {!form.childImages[child.id] && !why && <span className="text-[10px] font-semibold text-gray-400">من غير صورة: بتظهر علامة الدار</span>}
+              </div>
+            );
+          })}
+          {children.length > 0 && <p className="text-[11px] text-gray-400">الصورة دي هي نفسها صورة التصنيف في كل مكان (الموقع والتطبيق). بتتحفظ مع زرار «حفظ» تحت.</p>}
+        </div>
+      </Block>
+
+      <Block title="5. الكتب تحت" hint="بعد الاسم والكلام والميديا بتيجي الكتب. رتّب الأشرطة أو اخفي اللي مش عايزه (الترتيب والإخفاء بيتحفظوا فورًا)." testId="pages-books">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <label className="block">
             <span className="block text-xs font-semibold text-gray-600 mb-1">شكل الصفحة</span>
@@ -219,7 +282,7 @@ export default function NodePagesTab({ openNodeId, onOpened }: { openNodeId?: st
         <button type="button" onClick={() => void onSave()} disabled={!dirty || update.isPending || hasProblems} className="btn-primary flex items-center gap-2 disabled:opacity-50" data-testid="pages-save">
           {update.isPending ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} حفظ
         </button>
-        <button type="button" onClick={() => setForm(formFromNode(node))} disabled={!dirty || update.isPending} className="px-4 py-2 rounded-xl border border-gray-200 text-sm font-semibold hover:bg-gray-50 disabled:opacity-40 flex items-center gap-1.5" data-testid="pages-reset">
+        <button type="button" onClick={() => setForm(formFromNode(node, children))} disabled={!dirty || update.isPending} className="px-4 py-2 rounded-xl border border-gray-200 text-sm font-semibold hover:bg-gray-50 disabled:opacity-40 flex items-center gap-1.5" data-testid="pages-reset">
           <Undo2 size={14} /> تراجع
         </button>
         {dirty && <span className="text-xs text-amber-700 font-semibold" data-testid="pages-dirty">فيه تعديلات مش محفوظة (شايفها في المعاينة)</span>}

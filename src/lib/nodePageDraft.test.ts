@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode } from './catalogTree';
-import { formFromNode, mediaChoiceOf, nodePagePatch, nodePageProblems, pageSummary, previewFields } from './nodePageDraft';
+import { childImagePatches, formFromNode, mediaChoiceOf, nodePagePatch, nodePageProblems, pageSummary, previewFields } from './nodePageDraft';
 
 function node(over: Partial<CatalogNode> = {}): CatalogNode {
   return {
@@ -69,5 +69,43 @@ describe('problems and the page summary', () => {
     expect(pageSummary(node({ intro_ar: 'x', video_url: 'https://youtu.be/abc' }))).toEqual(['فيديو', 'كلام تعريفي']);
     expect(pageSummary(node({ intro_media: 'image', intro_image_url: 'https://x/i.png' }))).toEqual(['صورة']);
     expect(pageSummary(node({ intro_media: 'none', video_url: 'https://youtu.be/abc' }))).toEqual([]);
+  });
+});
+
+
+describe('the sub-categories strip', () => {
+  const kids = [{ id: 'k1', image_url: 'https://x/old.png' }, { id: 'k2', image_url: null }];
+
+  it('a page that has never had the columns reads as: off, moving, every second (nothing to save until it is touched)', () => {
+    const n = node();
+    const form = formFromNode(n, kids);
+    expect(form).toMatchObject({ childStripShow: false, childStripAuto: true, childStripSecs: 1, childImages: { k1: 'https://x/old.png', k2: null } });
+    expect(nodePagePatch(n, form)).toEqual({});
+    expect(childImagePatches(kids, form)).toEqual([]);
+  });
+  it('only the switches and the seconds that changed are saved on the page; the pictures are saved on the sub-categories', () => {
+    const n = node();
+    const form = { ...formFromNode(n, kids), childStripShow: true, childStripSecs: 4 };
+    expect(nodePagePatch(n, form)).toEqual({ child_strip_show: true, child_strip_secs: 4 });
+    // the pictures never go onto the page's own record
+    expect(nodePagePatch(n, { ...form, childImages: { k1: null, k2: 'https://x/new.png' } })).toEqual({ child_strip_show: true, child_strip_secs: 4 });
+  });
+  it('each picture changed becomes a patch on its own sub-category, an untouched one does not', () => {
+    const form = { ...formFromNode(node(), kids), childImages: { k1: null, k2: 'https://x/new.png' } };
+    expect(childImagePatches(kids, form)).toEqual([
+      { id: 'k1', patch: { image_url: null } },
+      { id: 'k2', patch: { image_url: 'https://x/new.png' } },
+    ]);
+    expect(childImagePatches(kids, { ...form, childImages: { k1: 'https://x/old.png' } })).toEqual([]);
+  });
+  it('the preview carries the switches, the clamped seconds and every picture as it is in the form', () => {
+    const form = { ...formFromNode(node(), kids), childStripShow: true, childStripAuto: false, childStripSecs: 99 };
+    expect(previewFields(form)).toMatchObject({ child_strip_show: true, child_strip_auto: false, child_strip_secs: 10, child_images: { k1: 'https://x/old.png', k2: null } });
+  });
+  it('the seconds are held to 1–10', () => {
+    const base = formFromNode(node());
+    expect(nodePageProblems({ ...base, childStripSecs: 0 }).secs).toBeTruthy();
+    expect(nodePageProblems({ ...base, childStripSecs: 11 }).secs).toBeTruthy();
+    expect(nodePageProblems({ ...base, childStripSecs: 3 }).secs).toBeUndefined();
   });
 });

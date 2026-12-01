@@ -3,7 +3,9 @@
 -- A discount is a row in `discount_offers` with a period, a channel (website / app / both) and a list of targets: hand-picked
 -- books, and/or catalog items (a section, a series or a category: everything under it counts, sub-items included).
 -- Every offer says whether a coupon code may be used together with it («allow_coupon»). An offer that does not allow it, and
--- that is really in effect in a cart, makes coupon codes unusable on that order, with a message that names the offer.
+-- that is really in effect in a cart, blocks coupons: a coupon for the whole order is refused while the cart holds such a book,
+-- and a coupon for one particular book is refused only for that book (apply_offers says which books are blocked and by which
+-- offer; the order functions apply the rule), always with a message that names the offer.
 -- Three kinds:
 --   percent   a percentage off the book's price before any discount
 --   amount    a fixed amount in pounds off each copy
@@ -236,6 +238,10 @@ GRANT EXECUTE ON FUNCTION public.offer_blocking_names(uuid, boolean, text, uuid)
 --   subtotal  the sum of the lines
 --   savings   what the offers took off the cart (compared with the unit prices that came in)
 --   applied   which offers did something and how much each took off
+--   coupon_blocked_by        the names of the offers in effect in this cart that do not allow a coupon (a coupon for the whole order
+--                            is refused while this is not empty)
+--   coupon_blocked_products  {product id: [offer names]}: the books those offers are in effect on (a coupon for one book is
+--                            refused when that book is in this list)
 -- «Buy N, get M at D% off»: for every N+M copies of the offer's books in the cart (of the same book, unless the offer says
 -- otherwise) the M cheapest get D% off. The same copy is never discounted by two offers; when several offers cover a book
 -- the one that is worth the most per copy goes first.
@@ -257,6 +263,10 @@ DECLARE
   v_used    int[];
   v_tiers   jsonb := '{}'::jsonb;
   v_blocked text[] := '{}';
+  v_blk_prod jsonb := '{}'::jsonb;
+  v_names   text[];
+  v_nm      text;
+  g2        int;
   v_base    numeric[];
   v_offer   record;
   v_prods   uuid[];
@@ -280,7 +290,7 @@ DECLARE
   i         int;
 BEGIN
   IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array' OR jsonb_array_length(p_items) = 0 THEN
-    RETURN jsonb_build_object('lines', '[]'::jsonb, 'subtotal', 0, 'savings', 0, 'applied', '[]'::jsonb, 'coupon_blocked_by', '[]'::jsonb);
+    RETURN jsonb_build_object('lines', '[]'::jsonb, 'subtotal', 0, 'savings', 0, 'applied', '[]'::jsonb, 'coupon_blocked_by', '[]'::jsonb, 'coupon_blocked_products', '{}'::jsonb);
   END IF;
 
   WITH l AS (
@@ -319,7 +329,14 @@ BEGIN
   -- a percentage / amount offer that does not allow coupons and that sets a book's price blocks coupon codes on this order
   FOR i IN 1 .. v_n LOOP
     IF public.offer_blocks_coupon(v_prod[i], v_dig[i], v_base[i], v_price[i], v_channel, p_country) THEN
-      v_blocked := v_blocked || public.offer_blocking_names(v_prod[i], v_dig[i], v_channel, p_country);
+      v_names := public.offer_blocking_names(v_prod[i], v_dig[i], v_channel, p_country);
+      v_blocked := v_blocked || v_names;
+      FOREACH v_nm IN ARRAY v_names LOOP
+        v_blk_prod := jsonb_set(v_blk_prod, ARRAY[v_prod[i]::text],
+          COALESCE(v_blk_prod -> v_prod[i]::text, '[]'::jsonb)
+          || CASE WHEN COALESCE(v_blk_prod -> v_prod[i]::text, '[]'::jsonb) @> to_jsonb(v_nm) THEN '[]'::jsonb ELSE jsonb_build_array(v_nm) END,
+          true);
+      END LOOP;
     END IF;
   END LOOP;
 
@@ -368,6 +385,15 @@ BEGIN
                    - CASE WHEN v_offer.get_discount >= 100 THEN 0 ELSE round(v_price[v_r.idx] * (1 - v_offer.get_discount / 100), 2) END;
       END LOOP;
       v_off_sum := v_off_sum + v_saved;
+      -- the books of a group that really got the discount are blocked for a coupon on that book
+      IF v_saved > 0 AND NOT v_offer.allow_coupon THEN
+        FOREACH g2 IN ARRAY v_idx LOOP
+          v_blk_prod := jsonb_set(v_blk_prod, ARRAY[v_prod[g2]::text],
+            COALESCE(v_blk_prod -> v_prod[g2]::text, '[]'::jsonb)
+            || CASE WHEN COALESCE(v_blk_prod -> v_prod[g2]::text, '[]'::jsonb) @> to_jsonb(v_offer.name) THEN '[]'::jsonb ELSE jsonb_build_array(v_offer.name) END,
+            true);
+        END LOOP;
+      END IF;
     END LOOP;
 
     IF v_off_sum > 0 AND NOT v_offer.allow_coupon THEN
@@ -406,7 +432,8 @@ BEGIN
 
   RETURN jsonb_build_object(
     'lines', v_lines, 'subtotal', v_subtotal, 'savings', v_original - v_subtotal, 'applied', v_applied,
-    'coupon_blocked_by', (SELECT COALESCE(jsonb_agg(DISTINCT n), '[]'::jsonb) FROM unnest(v_blocked) AS n));
+    'coupon_blocked_by', (SELECT COALESCE(jsonb_agg(DISTINCT n), '[]'::jsonb) FROM unnest(v_blocked) AS n),
+    'coupon_blocked_products', v_blk_prod);
 END;
 $$;
 

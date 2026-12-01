@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, BookOpen, Info, Loader2, Save, Search, Trash2, Undo2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { BookOpen, Info, Loader2, Save, Search, Trash2, Undo2 } from 'lucide-react';
 import LiveFrame from '@/components/preview/LiveFrame';
 import { Pills, PreviewShell } from '@/components/preview/PreviewControls';
 import PreviewDock from '@/components/preview/PreviewDock';
+import { Grip, gripButtonClass, useDragRows } from '@/components/catalog/useDragRows';
 import { useCatalogNodes, useCatalogProducts, type CatalogProduct } from '@/hooks/useCatalog';
 import { useBookOrder, useSaveBookOrder } from '@/hooks/useBookOrder';
 import { fullOrder, moveToPosition, parsePosition, ranksOfOrder, sameAsSaved, unnumberedCount } from '@/lib/bookOrder';
 import { NODE_TYPE_LABELS } from '@/lib/catalogTree';
+import { reorderRelative, stepInList } from '@/lib/dragSort';
 import { SITE_PREVIEW_READY, buildBookOrderMessage, siteOrigin, sitePreviewUrl } from '@/lib/livePreview';
 import { newBooksText } from '@/lib/bookOrderText';
 import { normalizeSearch } from '@/lib/placementPicker';
@@ -84,10 +86,11 @@ export default function BookOrderPanel() {
   const [device, setDevice] = useState<'mobile' | 'desktop'>('desktop');
   const [targetId, setTargetId] = useState('');
   const [lastMoved, setLastMoved] = useState<string | null>(null);
-  const movedRef = useRef<HTMLLIElement | null>(null);
+  // a book moved by its number (or the keyboard) can land far from where it was: bring it into view. A drag needs no scroll, the book is under the hand.
+  const [scrollTo, setScrollTo] = useState<{ id: string } | null>(null);
   useEffect(() => {
-    movedRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [lastMoved, order]);
+    if (scrollTo) document.querySelector(`[data-book-id="${scrollTo.id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [scrollTo]);
 
   const positionOf = useMemo(() => ranksOfOrder(order), [order]);
   const rows = useMemo(() => {
@@ -100,12 +103,16 @@ export default function BookOrderPanel() {
   }, [order, byId, query, show, saved, positionOf]);
   const changedCount = useMemo(() => order.filter((id) => saved.has(id) && saved.get(id) !== positionOf.get(id)).length, [order, saved, positionOf]);
 
-  const move = (id: string, position: number) => {
-    const next = moveToPosition(order, id, position);
+  const apply = (next: string[] | null, id: string, scroll: boolean) => {
     if (!next) return;
     setDraft(next);
     setLastMoved(id);
+    if (scroll) setScrollTo({ id });
   };
+  const move = (id: string, position: number) => apply(moveToPosition(order, id, position), id, true);
+  const dnd = useDragRows({
+    onDrop: (dragId, targetId, zone) => apply(reorderRelative(order, dragId, targetId, zone === 'after' ? 'after' : 'before'), dragId, false),
+  });
 
   const onSave = async () => {
     await save.mutateAsync(order);
@@ -185,7 +192,7 @@ export default function BookOrderPanel() {
             <Info size={16} className="text-blue-600 shrink-0 mt-1" />
             <p>
               رقم الكتاب هو مكانه في أي تصنيف أو سلسلة أو قسم بيظهر فيه: الكتاب رقم ١ بيظهر أول كتاب في كل مكان هو فيه. مش لازم يكون في كل تصنيف كتب من أول ١٠:
-              لو التصنيف فيه الكتب ١١ و٢٠ و٢١ و٤٥ بيظهروا بالترتيب ده. اكتب رقم الكتاب واضغط Enter، وباقي الكتب بتتزحزح مكانها.
+              لو التصنيف فيه الكتب ١١ و٢٠ و٢١ و٤٥ بيظهروا بالترتيب ده. اسحب الكتاب من المقبض (⋮⋮) لمكانه، أو اكتب رقمه واضغط Enter، وباقي الكتب بتتزحزح مكانها.
             </p>
           </div>
           {nothingSavedYet && (
@@ -243,11 +250,19 @@ export default function BookOrderPanel() {
               return (
                 <li
                   key={p.id}
-                  ref={p.id === lastMoved ? movedRef : undefined}
                   data-testid="order-row"
                   data-book-id={p.id}
-                  className={`flex items-center gap-3 px-3 py-2.5 ${p.id === lastMoved ? 'bg-blue-50' : ''}`}
+                  className={`flex items-center gap-3 px-3 py-2.5 ${p.id === lastMoved ? 'bg-blue-50' : ''} ${dnd.rowClass(p.id)}`}
+                  {...dnd.rowProps(p.id)}
                 >
+                  <button
+                    type="button"
+                    className={gripButtonClass}
+                    data-testid="drag-handle"
+                    {...dnd.handleProps(p.id, p.title, (dir) => apply(stepInList(order, p.id, dir), p.id, true))}
+                  >
+                    <Grip />
+                  </button>
                   <RankBox position={position} title={p.title} onCommit={(n) => move(p.id, n)} />
                   <div className="w-9 h-12 rounded-md bg-gray-100 overflow-hidden shrink-0 flex items-center justify-center">
                     {p.cover_url ? <img src={p.cover_url} alt="" loading="lazy" className="w-full h-full object-cover" /> : <BookOpen size={16} className="text-gray-300" />}
@@ -262,14 +277,6 @@ export default function BookOrderPanel() {
                         {moved && <span className="text-[10px] font-semibold text-gray-400" data-testid="chip-was">كان {was}</span>}
                       </div>
                     )}
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button type="button" onClick={() => move(p.id, position - 1)} disabled={position <= 1} aria-label={`ارفع ${p.title} مكان`} className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 disabled:opacity-25" data-testid="order-up">
-                      <ArrowUp size={15} />
-                    </button>
-                    <button type="button" onClick={() => move(p.id, position + 1)} disabled={position >= order.length} aria-label={`نزّل ${p.title} مكان`} className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 disabled:opacity-25" data-testid="order-down">
-                      <ArrowDown size={15} />
-                    </button>
                   </div>
                 </li>
               );

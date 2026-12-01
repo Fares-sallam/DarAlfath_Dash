@@ -48,6 +48,8 @@ const tableLabels: Record<string, string> = {
   orders: 'الطلبات',
   profiles: 'المستخدمين',
   coupons: 'الكوبونات',
+  discount_offers: 'الخصومات والعروض',
+  cart_reminder_settings: 'تذكير السلة',
   categories: 'التصنيفات',
   book_series: 'السلاسل',
   product_inventory: 'المخزون',
@@ -65,7 +67,7 @@ const tableLabels: Record<string, string> = {
 };
 
 const ALL_ACTIONS = ['INSERT', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT'];
-const GLOBAL_TABLES = new Set(['products', 'book_series', 'categories', 'store_settings']);
+const GLOBAL_TABLES = new Set(['products', 'book_series', 'categories', 'store_settings', 'discount_offers', 'cart_reminder_settings']);
 
 interface LogFilters {
   action?: string;

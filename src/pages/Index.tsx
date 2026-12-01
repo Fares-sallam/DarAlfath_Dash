@@ -65,6 +65,8 @@ const tableArabic: Record<string, string> = {
   orders: 'الطلبات',
   profiles: 'المستخدمين',
   coupons: 'الكوبونات',
+  discount_offers: 'الخصومات والعروض',
+  cart_reminder_settings: 'تذكير السلة',
   categories: 'التصنيفات',
   book_series: 'السلاسل',
   product_inventory: 'المخزون',

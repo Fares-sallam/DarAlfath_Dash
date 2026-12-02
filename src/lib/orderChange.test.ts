@@ -97,7 +97,7 @@ describe('the request notice', () => {
 
 describe('«للإلغاء تواصل معنا»', () => {
   it('has the words the owner chose and the order number in the message', () => {
-    expect(CANCEL_CONTACT_LABEL).toBe('🎧 للإلغاء تواصل معنا');
+    expect(CANCEL_CONTACT_LABEL).toBe('للإلغاء تواصل معنا');
     expect(cancelMessage('ORD-1')).toContain('ORD-1');
   });
   it('adds the message to the shop link, or builds one from the phone, or gives nothing', () => {

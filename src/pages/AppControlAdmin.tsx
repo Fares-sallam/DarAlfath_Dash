@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Loader2, PowerOff, RefreshCw, RotateCcw, Save, Smartphone, Undo2 } from 'lucide-react';
 import AppHomeControls from '@/components/catalog/AppHomeControls';
+import NotificationsControl from '@/components/appcontrol/NotificationsControl';
 import Layout from '@/components/layout/Layout';
 import { Switch } from '@/components/ads/CategoryBarSection';
 import { Field, ImageField, ScheduleFields, Segmented, field } from '@/components/links/admin/ui';
@@ -354,6 +355,11 @@ export default function AppControlAdmin() {
               </div>
               </div>
             </Section>
+            {/* the notifications that go to the app: inside the left column, so the live preview beside it never covers it
+                (its own settings and its own save: they live in other tables than this page's draft) */}
+            <div className="lg:col-span-2 xl:col-span-1 min-w-0">
+              <NotificationsControl />
+            </div>
           </div>
           </div>
         )}

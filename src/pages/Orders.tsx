@@ -11,11 +11,13 @@ import { buildOrdersReport } from '@/lib/reports/builders/orders';
 import { fmtDateOnlyIso } from '@/lib/reports/format';
 import type { ReportOrder } from '@/lib/reports/data';
 import { isEbookOrder, summarizeEbookOrders } from '@/lib/ebookOrders';
+import OrderApprovals from '@/components/orders/OrderApprovals';
+import { usePendingChangeRequestsCount } from '@/hooks/useOrderChangeRequests';
 import {
   Search, Eye, Printer, Truck, X,
   Package, MapPin, CreditCard, Calendar, ChevronDown, Loader2,
   AlertCircle, RefreshCw, BookOpen, Phone, Hash, Check,
-  ChevronUp, User, FileText, DollarSign, Scale, Tablet
+  ChevronUp, User, FileText, DollarSign, Scale, Tablet, FileCheck2
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
@@ -544,7 +546,15 @@ export default function Orders() {
   const [filterStatus, setFilterStatus] = useState('الكل');
   const [filterPayStatus, setFilterPayStatus] = useState('الكل');
   // The e-book counter doubles as a filter (like the counters of the customers and coupons pages); the home's e-book card opens it on.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // «موافقات الطلبات» (what customers ask to change in a confirmed order) is a view of this page: ?view=approvals
+  const approvalsOpen = searchParams.get('view') === 'approvals';
+  const { data: pendingApprovals = 0 } = usePendingChangeRequestsCount();
+  const showApprovals = (open: boolean) => setSearchParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (open) next.set('view', 'approvals'); else next.delete('view');
+    return next;
+  });
   const [onlyEbooks, setOnlyEbooks] = useState(() => searchParams.get('ebook') === '1');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -641,6 +651,14 @@ export default function Orders() {
     );
   };
 
+  if (approvalsOpen) {
+    return (
+      <Layout>
+        <OrderApprovals onBack={() => showApprovals(false)} />
+      </Layout>
+    );
+  }
+
   return (
     <Layout>
       <div className="fade-in">
@@ -657,6 +675,29 @@ export default function Orders() {
           </div>
 
           <div className="flex gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => showApprovals(true)}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-semibold transition-colors ${
+                pendingApprovals > 0
+                  ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                  : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+              }`}
+              data-testid="approvals-button"
+            >
+              <FileCheck2 size={16} />
+              موافقات الطلبات
+              {pendingApprovals > 0 && (
+                <span
+                  className="min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-[11px] font-bold text-gray-900 flex items-center justify-center"
+                  title={`${pendingApprovals} طلب تعديل بانتظار ردّك`}
+                  data-testid="approvals-button-badge"
+                >
+                  {pendingApprovals}
+                </span>
+              )}
+            </button>
+
             <button
               onClick={() => { qc.invalidateQueries({ queryKey: ['orders'] }); toast.info('جارٍ التحديث...'); }}
               className="p-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-500 transition-colors"

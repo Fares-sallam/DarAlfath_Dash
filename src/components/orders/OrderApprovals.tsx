@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Check, Clock, Loader2, MapPin, MessageSquareText, Package, Phone, X } from 'lucide-react';
-import Layout from '@/components/layout/Layout';
+import { AlertTriangle, ArrowRight, Check, Clock, Loader2, MapPin, MessageSquareText, Package, Phone, X } from 'lucide-react';
 import { Pills } from '@/components/preview/PreviewControls';
 import { tabOf, useOrderChangeRequests, useResolveOrderChange, type ChangeRequestRow, type ChangeTab } from '@/hooks/useOrderChangeRequests';
 import { DELIVERY_LABELS, DELIVERY_FIELDS, remainingText } from '@/lib/orderChange';
@@ -135,11 +134,11 @@ function RequestCard({ row }: { row: ChangeRequestRow }) {
 }
 
 /**
- * «موافقات التغييرات»: what customers ask to change in an order that is confirmed. Approving opens 24 hours in which the customer edits
- * the SAME order himself (same number); refusing tells him, and the order stays as it is. Cancelling is not here: the customer reaches
- * us on WhatsApp for that.
+ * «موافقات الطلبات»: what customers ask to change in an order that is confirmed. It lives inside «إدارة الطلبات» (the button of that page
+ * opens it, /orders?view=approvals). Approving opens 24 hours in which the customer edits the SAME order himself (same number); refusing
+ * tells him, and the order stays as it is. Cancelling is not here: the customer reaches us on WhatsApp for that.
  */
-export default function OrderChangeRequests() {
+export default function OrderApprovals({ onBack }: { onBack: () => void }) {
   const { data: rows = [], isLoading, isError } = useOrderChangeRequests();
   const [tab, setTab] = useState<Tab | null>(null);
 
@@ -152,36 +151,44 @@ export default function OrderChangeRequests() {
   const active: Tab = tab ?? (grouped.pending.length > 0 ? 'pending' : grouped.answered.length > 0 ? 'answered' : 'pending');
 
   return (
-    <Layout>
-      <div className="fade-in space-y-5" dir="rtl">
+    <div className="fade-in space-y-5" dir="rtl" data-testid="order-approvals">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="section-title">موافقات التغييرات</h1>
+          <h1 className="section-title">موافقات الطلبات</h1>
           <p className="section-subtitle">طلبات العملاء لتعديل طلب اتأكد. لما توافق، العميل بيعدّل نفس الطلب بنفسه خلال ٢٤ ساعة.</p>
         </div>
-
-        <Pills<Tab>
-          label="النوع"
-          value={active}
-          onChange={setTab}
-          options={TABS.map((t) => ({ key: t.key, label: `${t.label} (${grouped[t.key].length})`, testId: `change-tab-${t.key}` }))}
-        />
-
-        {isLoading ? (
-          <div className="flex items-center justify-center gap-2 py-16 text-gray-500" data-testid="change-loading"><Loader2 className="animate-spin" size={18} /> جاري التحميل…</div>
-        ) : isError ? (
-          <p className="bg-red-50 text-red-700 rounded-2xl px-4 py-6 text-sm flex items-center gap-2 justify-center" data-testid="change-error">
-            <AlertTriangle size={16} /> ما قدرناش نقرأ الطلبات. لو لسه محدّثتش قاعدة البيانات لـ«موافقات التغييرات» لازم تتحدّث الأول.
-          </p>
-        ) : grouped[active].length === 0 ? (
-          <p className="text-sm text-gray-500 bg-white rounded-2xl shadow-sm px-4 py-10 text-center" data-testid="change-empty">
-            {active === 'pending' ? 'مفيش طلبات تعديل مستنية ردّك.' : 'مفيش طلبات هنا.'}
-          </p>
-        ) : (
-          <div className="grid gap-4 lg:grid-cols-2" data-testid="change-list">
-            {grouped[active].map((row) => <RequestCard key={row.id} row={row} />)}
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={onBack}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+          data-testid="approvals-back"
+        >
+          <ArrowRight size={16} /> كل الطلبات
+        </button>
       </div>
-    </Layout>
+
+      <Pills<Tab>
+        label="النوع"
+        value={active}
+        onChange={setTab}
+        options={TABS.map((t) => ({ key: t.key, label: `${t.label} (${grouped[t.key].length})`, testId: `change-tab-${t.key}` }))}
+      />
+
+      {isLoading ? (
+        <div className="flex items-center justify-center gap-2 py-16 text-gray-500" data-testid="change-loading"><Loader2 className="animate-spin" size={18} /> جاري التحميل…</div>
+      ) : isError ? (
+        <p className="bg-red-50 text-red-700 rounded-2xl px-4 py-6 text-sm flex items-center gap-2 justify-center" data-testid="change-error">
+          <AlertTriangle size={16} /> ما قدرناش نقرأ الطلبات. لو لسه محدّثتش قاعدة البيانات لـ«موافقات الطلبات» لازم تتحدّث الأول.
+        </p>
+      ) : grouped[active].length === 0 ? (
+        <p className="text-sm text-gray-500 bg-white rounded-2xl shadow-sm px-4 py-10 text-center" data-testid="change-empty">
+          {active === 'pending' ? 'مفيش طلبات تعديل مستنية ردّك.' : 'مفيش طلبات هنا.'}
+        </p>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2" data-testid="change-list">
+          {grouped[active].map((row) => <RequestCard key={row.id} row={row} />)}
+        </div>
+      )}
+    </div>
   );
 }

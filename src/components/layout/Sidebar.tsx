@@ -4,12 +4,13 @@ import { useLogo } from '@/contexts/LogoContext';
 import { toast } from 'sonner';
 import { STOREFRONT_URL } from '@/lib/storefront';
 import { usePendingReviewsCount } from '@/hooks/useReviews';
+import { usePendingChangeRequestsCount } from '@/hooks/useOrderChangeRequests';
 import type { AdminPermissions } from '@/contexts/AuthContext';
 import {
   LayoutDashboard, Settings, BookOpen, ShoppingCart, Users, BookMarked,
   Tag, Package, BarChart3, Truck, ShieldCheck, ActivitySquare, LogOut, X, CreditCard,
   Image as ImageIcon, Youtube, Star, Megaphone, Link2, Lock, LockOpen,
-  BookOpen as BookIcon, Palette, Smartphone } from 'lucide-react';
+  BookOpen as BookIcon, Palette, Smartphone, FileCheck2 } from 'lucide-react';
 
 /** The permission each entry needs; the lock beside it shows whether the signed-in person has it. */
 const NAV_PERMISSION: Record<string, keyof AdminPermissions | undefined> = {
@@ -24,6 +25,7 @@ const NAV_PERMISSION: Record<string, keyof AdminPermissions | undefined> = {
   catalog: 'can_manage_catalog',
   reviews: 'can_manage_products',
   orders: 'can_manage_orders',
+  'order-changes': 'can_manage_orders',
   payments: 'can_manage_orders',
   customers: 'can_manage_users',
   coupons: 'can_manage_coupons',
@@ -50,6 +52,7 @@ const navItems = [
   { id: 'settings', label: 'الإعدادات', icon: Settings, path: '/settings', requiresAdmin: false },
   { id: 'books', label: 'إدارة الكتب', icon: BookOpen, path: '/books', requiresAdmin: true },
   { id: 'orders', label: 'إدارة الطلبات', icon: ShoppingCart, path: '/orders', requiresAdmin: true },
+  { id: 'order-changes', label: 'موافقات التغييرات', icon: FileCheck2, path: '/order-changes', requiresAdmin: true },
   { id: 'payments', label: 'محاولات الدفع', icon: CreditCard, path: '/payments', requiresAdmin: true },
   { id: 'customers', label: 'إدارة العملاء', icon: Users, path: '/customers', requiresAdmin: true },
   { id: 'catalog', label: 'السلاسل والتصنيفات', icon: BookMarked, path: '/catalog', requiresAdmin: true },
@@ -67,6 +70,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const { data: pendingReviews = 0 } = usePendingReviewsCount();
+  const { data: pendingChanges = 0 } = usePendingChangeRequestsCount();
   const { logoUrl } = useLogo();
 
   const handleLogout = async () => {
@@ -136,6 +140,11 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                   >
                     <Icon size={18} className={isActive ? 'text-white' : 'text-blue-200/70'} />
                     <span className="flex-1 text-sm">{item.label}</span>
+                    {item.id === 'order-changes' && pendingChanges > 0 && (
+                      <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-[11px] font-bold text-gray-900 flex items-center justify-center" title={`${pendingChanges} طلب تعديل بانتظار ردّك`} data-testid="pending-changes-badge">
+                        {pendingChanges}
+                      </span>
+                    )}
                     {item.id === 'reviews' && pendingReviews > 0 && (
                       <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-[11px] font-bold text-gray-900 flex items-center justify-center" title={`${pendingReviews} تعليق بانتظار المراجعة`} data-testid="pending-reviews-badge">
                         {pendingReviews}

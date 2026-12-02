@@ -14,6 +14,7 @@ import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import Books from "./pages/Books";
 import BooksOrder from "./pages/BooksOrder";
+import OrderChangeRequests from "./pages/OrderChangeRequests";
 import Orders from "./pages/Orders";
 import Customers from "./pages/Customers";
 import Coupons from "./pages/Coupons";
@@ -87,6 +88,15 @@ const App = () => {
                     element={
                       <ProtectedRoute permission="can_manage_products">
                         <BooksOrder />
+                      </ProtectedRoute>
+                    }
+                  />
+
+                  <Route
+                    path="/order-changes"
+                    element={
+                      <ProtectedRoute permission="can_manage_orders">
+                        <OrderChangeRequests />
                       </ProtectedRoute>
                     }
                   />

@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { inventoryWriteRow } from '@/lib/inventoryWrite';
 import { toast } from 'sonner';
 import { useCountry } from '@/contexts/CountryContext';
 
@@ -312,14 +313,13 @@ export function useUpdateStock() {
         const { error } = await supabase
           .from('product_inventory')
           .upsert(
-            {
-              product_id: input.product_id,
-              variant_id: input.variant_id,
-              country_id: input.country_id,
+            inventoryWriteRow({
+              productId: input.product_id,
+              variantId: String(input.variant_id),
+              countryId: input.country_id,
               stock: input.stock,
-              reserved_stock: 0,
-              min_stock: input.min_stock ?? 5,
-            },
+              minStock: input.min_stock,
+            }),
             { onConflict: 'product_id,country_id,variant_id' }
           );
 

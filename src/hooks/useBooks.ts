@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { inventoryWriteRow } from '@/lib/inventoryWrite';
 import { refreshCatalogDependents } from '@/lib/catalogRefresh';
 import { toast } from 'sonner';
 import { useCountry } from '@/contexts/CountryContext';
@@ -927,15 +928,9 @@ export function useUpsertProduct() {
 
           const { error: invErr } = await supabase
             .from('product_inventory')
+            // reserved_stock is not sent: the database refuses a dashboard write that changes it (see lib/inventoryWrite.ts)
             .upsert(
-              {
-                product_id: productId,
-                variant_id: savedVariant.id,
-                country_id: countryId,
-                stock: variant.stock,
-                reserved_stock: variant.reserved_stock,
-                min_stock: variant.min_stock,
-              },
+              inventoryWriteRow({ productId, variantId: savedVariant.id, countryId, stock: variant.stock, minStock: variant.min_stock }),
               { onConflict: 'product_id,country_id,variant_id' }
             );
 

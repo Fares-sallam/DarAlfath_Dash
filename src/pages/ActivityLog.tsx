@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Layout from '@/components/layout/Layout';
 import ReportDownloadButton from '@/components/reports/ReportDownloadButton';
@@ -16,6 +16,8 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCountry } from '@/contexts/CountryContext';
+import { useAuditHealth } from '@/hooks/useAuditHealth';
+import { ACTIVITY_PAGE_SIZE, auditHealthSummary, loadedSummary } from '@/lib/auditHealth';
 import {
   ACTIVITY_KINDS, ACTIVITY_KIND_HINT, ACTIVITY_KIND_LABEL, ACTIVITY_REPORT_TITLE, ACTIVITY_VIEW, ACTIVITY_VIEW_COLUMNS,
   parseActivityKind, withActorProfile, type ActivityKind, type ActivityViewRow,
@@ -66,6 +68,39 @@ const tableLabels: Record<string, string> = {
   product_prices: 'أسعار المنتجات',
   product_variants: 'نسخ المنتجات',
   bundle_items: 'مجموعات الكتب',
+  // the tables that were not in the log before 2026-12-05 (20270102_audit_coverage.sql)
+  shipping_rates: 'أسعار الشحن',
+  shipping_offers: 'عروض الشحن',
+  home_hero_slides: 'صور الصفحة الرئيسية',
+  home_layout: 'ترتيب الصفحة الرئيسية',
+  home_feature_boxes: 'مربعات المميزات',
+  home_promo_cards: 'مربعات الترويج',
+  home_promo_settings: 'إعدادات الترويج',
+  home_best_sellers: 'الأكثر مبيعًا',
+  intro_videos: 'فيديوهات الدار',
+  links_page_blocks: 'صفحة الروابط',
+  links_page_settings: 'إعدادات صفحة الروابط',
+  menu_items: 'القوائم',
+  catalog_nodes: 'السلاسل والتصنيفات',
+  catalog_node_aliases: 'دمج التصنيفات',
+  catalog_unions: 'دمج التصنيفات (الاتحاد)',
+  category_bar_items: 'شريط التصنيفات',
+  product_categories: 'تصنيفات الكتب',
+  product_nodes: 'أماكن الكتب',
+  product_reviews: 'تقييمات العملاء',
+  publishers: 'الناشرون',
+  authors: 'المؤلفون',
+  push_campaigns: 'الإشعارات المكتوبة بإيدك',
+  push_settings: 'إعدادات الإشعارات',
+  app_control: 'التحكم في التطبيق',
+  app_home_settings: 'إعدادات رئيسية التطبيق',
+  storefront_appearance: 'مظهر المتجر',
+  store_departments: 'أقسام المتجر',
+  site_announcements: 'شريط الإعلانات',
+  site_content_settings: 'محتوى الموقع',
+  digital_assets: 'ملفات الكتب الإلكترونية',
+  admin_country_access: 'دول المشرفين',
+  audit_exempt_tables: 'استثناءات سجل النشاط',
 };
 
 const ALL_ACTIONS = ['INSERT', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT'];
@@ -79,17 +114,18 @@ interface LogFilters {
   dateTo?: string;
 }
 
-function useAuditLogs(kind: ActivityKind, filters: LogFilters) {
+function useAuditLogs(kind: ActivityKind, filters: LogFilters, limit: number) {
   return useQuery({
-    queryKey: ['audit-logs', kind, filters],
-    queryFn: async (): Promise<AuditLog[]> => {
+    queryKey: ['audit-logs', kind, filters, limit],
+    queryFn: async (): Promise<{ rows: AuditLog[]; total: number | null }> => {
       // The view says whose activity each row is (staff or customer) and carries the actor's name, picture and role.
+      // `total` is how many rows match in all, so the page can say how much of the log it is showing (and offer the rest).
       let query = supabase
         .from(ACTIVITY_VIEW)
-        .select(ACTIVITY_VIEW_COLUMNS)
+        .select(ACTIVITY_VIEW_COLUMNS, { count: 'exact' })
         .eq('actor_kind', kind)
         .order('created_at', { ascending: false })
-        .limit(500);
+        .limit(limit);
 
       if (filters.action    && filters.action    !== 'الكل') query = query.eq('action',     filters.action);
       if (filters.tableName && filters.tableName !== 'الكل') query = query.eq('table_name', filters.tableName);
@@ -101,12 +137,15 @@ function useAuditLogs(kind: ActivityKind, filters: LogFilters) {
         query = query.lte('created_at', to.toISOString());
       }
 
-      const { data, error } = await query;
+      const { data, error, count } = await query;
       if (error) {
         console.error('[ActivityLog] load failed:', error.message, error.code);
         throw new Error(`${error.message} (${error.code ?? 'unknown'})`);
       }
-      return ((data ?? []) as unknown as (AuditLog & ActivityViewRow)[]).map((row) => withActorProfile(row) as AuditLog);
+      return {
+        rows: ((data ?? []) as unknown as (AuditLog & ActivityViewRow)[]).map((row) => withActorProfile(row) as AuditLog),
+        total: typeof count === 'number' ? count : null,
+      };
     },
   });
 }
@@ -346,7 +385,15 @@ export default function ActivityLog() {
     dateTo: dateTo || undefined,
   };
 
-  const { data: logs = [], isLoading, isError, error: queryError, refetch } = useAuditLogs(kind, filters);
+  // how many rows to load: the latest 500 first, 500 more each time «عرض المزيد» is pressed (back to 500 when the filters change)
+  const [limit, setLimit] = useState(ACTIVITY_PAGE_SIZE);
+  useEffect(() => { setLimit(ACTIVITY_PAGE_SIZE); }, [kind, filterAction, filterTable, dateFrom, dateTo]);
+
+  const { data, isLoading, isError, error: queryError, refetch } = useAuditLogs(kind, filters, limit);
+  const logs = data?.rows ?? [];
+  const loaded = loadedSummary(logs.length, data?.total ?? null);
+  const { data: health } = useAuditHealth();
+  const healthSummary = health ? auditHealthSummary(health, (t) => tableLabels[t] ?? t) : null;
 
   // Each log has its own tables and kinds of action, so what was picked in one does not carry over to the other.
   const switchKind = (next: ActivityKind) => {
@@ -478,6 +525,21 @@ export default function ActivityLog() {
             />
           </div>
         </div>
+
+        {healthSummary && (
+          <div
+            className={`mb-4 rounded-2xl px-4 py-3 text-sm flex items-start gap-2 ${
+              healthSummary.level === 'bad' ? 'bg-red-50 text-red-700 border border-red-200'
+                : healthSummary.level === 'warn' ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                : 'bg-emerald-50 text-emerald-700'
+            }`}
+            data-testid="audit-health"
+            data-level={healthSummary.level}
+          >
+            {healthSummary.level === 'ok' ? <ShieldCheck size={16} className="mt-0.5 shrink-0" /> : <AlertCircle size={16} className="mt-0.5 shrink-0" />}
+            <span>{healthSummary.text}</span>
+          </div>
+        )}
 
         <div className="mb-5">
           <div role="tablist" aria-label="نوع سجل النشاط" className="inline-flex gap-1 p-1 bg-gray-100 rounded-2xl">
@@ -661,6 +723,20 @@ export default function ActivityLog() {
                 </table>
               </div>
             )}
+
+            <div className="px-6 py-3 border-t border-gray-100 flex items-center justify-between flex-wrap gap-2 text-sm text-gray-500" data-testid="activity-loaded">
+              <span data-testid="activity-loaded-text">{loaded.text}</span>
+              {loaded.hasMore && (
+                <button
+                  type="button"
+                  onClick={() => setLimit((l) => l + ACTIVITY_PAGE_SIZE)}
+                  className="btn-secondary text-sm"
+                  data-testid="activity-load-more"
+                >
+                  عرض {ACTIVITY_PAGE_SIZE} سجل كمان
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>

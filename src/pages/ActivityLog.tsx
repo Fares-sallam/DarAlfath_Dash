@@ -529,14 +529,12 @@ export default function ActivityLog() {
         {healthSummary && (
           <div
             className={`mb-4 rounded-2xl px-4 py-3 text-sm flex items-start gap-2 ${
-              healthSummary.level === 'bad' ? 'bg-red-50 text-red-700 border border-red-200'
-                : healthSummary.level === 'warn' ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                : 'bg-emerald-50 text-emerald-700'
+              healthSummary.level === 'bad' ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-amber-50 text-amber-800 border border-amber-200'
             }`}
             data-testid="audit-health"
             data-level={healthSummary.level}
           >
-            {healthSummary.level === 'ok' ? <ShieldCheck size={16} className="mt-0.5 shrink-0" /> : <AlertCircle size={16} className="mt-0.5 shrink-0" />}
+            <AlertCircle size={16} className="mt-0.5 shrink-0" />
             <span>{healthSummary.text}</span>
           </div>
         )}

@@ -19,25 +19,23 @@ describe('parseAuditHealth', () => {
 });
 
 describe('auditHealthSummary', () => {
-  it('green when every table is covered and nothing failed', () => {
-    const s = auditHealthSummary(ok);
-    expect(s.level).toBe('ok');
-    expect(s.text).toContain('56 جدول متسجّل');
-    expect(s.text).toContain('26 مستثنى عمدًا');
+  it('says nothing when every table is covered and nothing failed', () => {
+    expect(auditHealthSummary(ok)).toBeNull();
+    expect(auditHealthSummary({ ...ok, last_failure: '2026-11-01T00:00:00Z' })).toBeNull();   // an old failure with none in 30 days is not a warning
   });
   it('red names the tables that are not logged, in the page\'s own words', () => {
     const s = auditHealthSummary({ ...ok, unlogged: ['shipping_rates', 'new_table'] }, (t) => ({ shipping_rates: 'أسعار الشحن' } as Record<string, string>)[t] ?? t);
-    expect(s.level).toBe('bad');
-    expect(s.text).toContain('2 جداول');
+    expect(s?.level).toBe('bad');
+    expect(s?.text).toContain('2 جداول');
     expect(s.text).toContain('أسعار الشحن، new_table');
     expect(auditHealthSummary({ ...ok, unlogged: ['x'] }).text).toContain('1 جدول');
   });
   it('red wins over amber; amber when a change was saved without its row', () => {
-    expect(auditHealthSummary({ ...ok, unlogged: ['x'], failures_30d: 3 }).level).toBe('bad');
+    expect(auditHealthSummary({ ...ok, unlogged: ['x'], failures_30d: 3 })?.level).toBe('bad');
     const s = auditHealthSummary({ ...ok, failures_30d: 3 });
-    expect(s.level).toBe('warn');
-    expect(s.text).toContain('3 تغييرات');
-    expect(auditHealthSummary({ ...ok, failures_30d: 1 }).text).toContain('1 تغيير ');
+    expect(s?.level).toBe('warn');
+    expect(s?.text).toContain('3 تغييرات');
+    expect(auditHealthSummary({ ...ok, failures_30d: 1 })?.text).toContain('1 تغيير ');
   });
 });
 

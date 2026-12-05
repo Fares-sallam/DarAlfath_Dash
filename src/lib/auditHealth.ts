@@ -36,9 +36,10 @@ export function parseAuditHealth(raw: unknown): AuditHealth | null {
   };
 }
 
-export type AuditHealthLevel = 'ok' | 'warn' | 'bad';
+export type AuditHealthLevel = 'warn' | 'bad';
 
-export function auditHealthSummary(h: AuditHealth, tableLabel: (t: string) => string = (t) => t): { level: AuditHealthLevel; text: string } {
+/** What to warn about, or null when there is nothing to say (every table is covered and no change was saved without its row). */
+export function auditHealthSummary(h: AuditHealth, tableLabel: (t: string) => string = (t) => t): { level: AuditHealthLevel; text: string } | null {
   if (h.unlogged.length > 0) {
     const names = h.unlogged.map(tableLabel).join('، ');
     return {
@@ -52,10 +53,7 @@ export function auditHealthSummary(h: AuditHealth, tableLabel: (t: string) => st
       text: `فيه ${h.failures_30d} ${h.failures_30d === 1 ? 'تغيير' : 'تغييرات'} اتحفظت ومتسجّلتش في سجل النشاط آخر ٣٠ يوم.`,
     };
   }
-  return {
-    level: 'ok',
-    text: `السجل بيغطي كل حاجة: ${h.logged_tables} جدول متسجّل، و${h.exempt_tables} مستثنى عمدًا (عدّادات وصفوف آلية). أي جدول جديد بيتسجّل لوحده.`,
-  };
+  return null;
 }
 
 /** «عرض 500 من 2934 سجل» and whether there is more to load. `total` is null when the server did not say. */

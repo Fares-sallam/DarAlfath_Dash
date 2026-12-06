@@ -27,6 +27,9 @@ export interface ChangeRequestRow {
     before?: Record<string, string>;
     after?: Record<string, string>;
     shipping?: { before: number; after: number; total_after: number };
+    /** the books of the order before and after (one entry per edition), only when the customer changed them (stage 2) */
+    items?: { before?: unknown; after?: unknown };
+    totals?: { before: number; after: number };
   } | null;
   orders: {
     id: string;

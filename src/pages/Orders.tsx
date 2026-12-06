@@ -102,7 +102,8 @@ function OrderDetailModal({ orderId, onClose }: DetailModalProps) {
       payment_status: localPayStatus,
       tracking_number: trackingNum || undefined,
       shipping_company_id: shippingCoId || null,
-      notes: notes || undefined,
+      // only when the staff changed them: the customer can change the delivery notes himself, and a window opened earlier must not put back the old ones
+      ...(notes !== (order.notes ?? '') ? { notes: notes || undefined } : {}),
       // only when it was changed: empty clears it (the invoice then shows the order number)
       ...(invoiceChanged ? { invoice_number: invoiceNo.trim() || null } : {}),
     });
@@ -138,6 +139,11 @@ function OrderDetailModal({ orderId, onClose }: DetailModalProps) {
               تفاصيل الطلب
             </h2>
             <p className="text-xs text-blue-600 font-bold font-mono mt-0.5">{orderId}</p>
+            {order?.customer_edited_at && (
+              <p className="text-[11px] font-bold text-blue-700 mt-1" data-testid="order-edited-note">
+                العميل عدّل الطلب بنفسه ({formatDateTime(order.customer_edited_at)})، راجع الكتب والعنوان قبل التجهيز
+              </p>
+            )}
           </div>
           <button onClick={onClose} className="p-2 rounded-xl hover:bg-gray-100 text-gray-400">
             <X size={20} />
@@ -964,6 +970,15 @@ export default function Orders() {
                                 title={order.notes?.startsWith('شراء عبر') ? order.notes : 'يحتوي على كتاب إلكتروني'}
                               >
                                 إلكتروني
+                              </span>
+                            )}
+                            {order.customer_edited_at && (
+                              <span
+                                className="ms-2 text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 align-middle"
+                                data-testid="edited-chip"
+                                title={`العميل عدّل الطلب بنفسه ${formatDateTime(order.customer_edited_at)}`}
+                              >
+                                عدّله العميل
                               </span>
                             )}
                           </td>

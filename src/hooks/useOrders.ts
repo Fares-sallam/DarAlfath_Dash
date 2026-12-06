@@ -71,6 +71,8 @@ export interface Order {
   notes?: string | null;
   created_at: string;
   updated_at: string;
+  /** When the customer last changed this order himself (its books or its delivery details, «تعديل الطلب»); null = never. */
+  customer_edited_at?: string | null;
   // Joined
   profiles?: {
     id: string;
@@ -165,6 +167,7 @@ export function useOrders(filters: OrderFilters = {}) {
           notes,
           created_at,
           updated_at,
+          customer_edited_at,
           profiles(id, full_name, phone, avatar_url),
           countries(name, currency_symbol),
           coupons(code),
@@ -223,6 +226,7 @@ export const ORDER_DETAIL_SELECT = `
           notes,
           created_at,
           updated_at,
+          customer_edited_at,
           profiles(id, full_name, phone, avatar_url),
           countries(name, currency_symbol),
           coupons(code),

@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowRight, Check, Clock, Loader2, MapPin, MessageSquare
 import { Pills } from '@/components/preview/PreviewControls';
 import { tabOf, useOrderChangeRequests, useResolveOrderChange, type ChangeRequestRow, type ChangeTab } from '@/hooks/useOrderChangeRequests';
 import { DELIVERY_LABELS, DELIVERY_FIELDS, remainingText } from '@/lib/orderChange';
+import { diffItems, itemChangeText, readRecordedItems } from '@/lib/orderItemsDiff';
 
 type Tab = ChangeTab;
 
@@ -29,10 +30,24 @@ function Changes({ row }: { row: ChangeRequestRow }) {
   const after = row.changes?.after ?? {};
   const keys = DELIVERY_FIELDS.filter((k) => k in after);
   const ship = row.changes?.shipping;
-  if (keys.length === 0 && !ship) return null;
+  const books = diffItems(readRecordedItems(row.changes?.items?.before), readRecordedItems(row.changes?.items?.after));
+  const totals = row.changes?.totals;
+  const symbol = row.orders?.countries?.currency_symbol;
+  // the shipping line already ends with the new total; otherwise a changed total is said on its own
+  const showTotals = Boolean(totals && totals.before !== totals.after && (books.length > 0 || !ship));
+  if (keys.length === 0 && !ship && books.length === 0) return null;
   return (
     <div className="rounded-xl bg-blue-50/60 px-3 py-2 text-sm space-y-1" data-testid="change-diff">
       <p className="font-bold text-blue-800">اللي العميل غيّره في الطلب</p>
+      {books.length > 0 && (
+        <ul className="space-y-0.5" data-testid="change-books">
+          {books.map((c, i) => (
+            <li key={i} className={c.kind === 'removed' ? 'text-red-700' : c.kind === 'added' ? 'text-green-700' : 'text-gray-700'} data-kind={c.kind}>
+              {itemChangeText(c)}
+            </li>
+          ))}
+        </ul>
+      )}
       {keys.map((k) => (
         <p key={k} className="text-gray-700">
           <b>{DELIVERY_LABELS[k]}:</b> <span className="text-gray-400 line-through">{before[k] || '—'}</span> ← <span>{after[k] || '—'}</span>
@@ -40,7 +55,12 @@ function Changes({ row }: { row: ChangeRequestRow }) {
       ))}
       {ship && (
         <p className="text-gray-700">
-          <b>الشحن:</b> <span className="text-gray-400 line-through">{money(ship.before, null)}</span> ← {money(ship.after, null)}، والإجمالي بقى {money(ship.total_after, null)}
+          <b>الشحن:</b> <span className="text-gray-400 line-through">{money(ship.before, symbol)}</span> ← {money(ship.after, symbol)}، والإجمالي بقى {money(ship.total_after, symbol)}
+        </p>
+      )}
+      {showTotals && totals && (
+        <p className="text-gray-700" data-testid="change-totals">
+          <b>الإجمالي:</b> <span className="text-gray-400 line-through">{money(totals.before, symbol)}</span> ← {money(totals.after, symbol)}
         </p>
       )}
     </div>

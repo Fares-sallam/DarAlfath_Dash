@@ -1,3 +1,7 @@
+import { Link } from 'react-router-dom';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { useExperienceSurveyAdmin } from '@/hooks/useExperienceSurvey';
+import { surveyReady } from '@/lib/experienceSurvey';
 import { STRIP_ARRANGEMENTS, STRIP_ARRANGEMENT_LABEL, type StripArrangement, type Tone } from '@/lib/appearance';
 import {
   ALIGN_LABEL, DIVIDER_LENGTHS, DIVIDER_LENGTH_LABEL, ICON_COLORS, ICON_COLOR_LABEL, SIZES, SIZE_LABEL, TONEABLE_STYLES, URL_RULE,
@@ -19,6 +23,36 @@ const NEW_TAB_OPTIONS = [
   { key: 'new', label: 'تبويب جديد' },
   { key: 'same', label: 'نفس التبويب' },
 ] as const;
+
+/** Whether the survey this button opens is ready, and the way to its questions. */
+function SurveyStatus() {
+  const { data, isLoading, error } = useExperienceSurveyAdmin();
+  const active = data?.questions.filter((q) => q.is_active && q.label.trim() !== '').length ?? 0;
+  const ready = data ? surveyReady({ settings: data.settings, questions: data.questions }) : false;
+  const tone = ready ? 'bg-green-50 border-green-100 text-green-800' : 'bg-amber-50 border-amber-100 text-amber-800';
+  return (
+    <div className={`rounded-xl border px-3 py-2.5 text-xs leading-relaxed ${isLoading ? 'bg-gray-50 border-gray-100 text-gray-500' : tone}`} data-testid="survey-status">
+      {isLoading ? (
+        'بنقرا حالة الاستبيان…'
+      ) : error ? (
+        <span className="flex items-start gap-1.5"><AlertCircle size={14} className="mt-0.5 flex-shrink-0" />{(error as Error).message}</span>
+      ) : (
+        <span className="flex items-start gap-1.5">
+          {ready ? <CheckCircle2 size={14} className="mt-0.5 flex-shrink-0" /> : <AlertCircle size={14} className="mt-0.5 flex-shrink-0" />}
+          <span>
+            {ready
+              ? `الاستبيان جاهز وفيه ${active} سؤال شغّال. الزرار ده بيفتحه في نافذة عايمة.`
+              : data && !data.settings.is_enabled
+                ? 'الاستبيان مقفول من إعداداته، فالزرار مش هيظهر للعملاء.'
+                : 'لسه مفيش أسئلة شغّالة في الاستبيان، فالزرار مش هيظهر للعملاء.'}
+            {' '}
+            <Link to="/reviews?tab=experience&view=setup" className="font-bold underline underline-offset-2">اكتب الأسئلة وشوف معاينة النافذة</Link>
+          </span>
+        </span>
+      )}
+    </div>
+  );
+}
 
 /** The fields of one block, by kind. Edits go up as small patches; `look` carries the colour/size/alignment choices. */
 export default function BlockEditor({ block, onChange }: { block: LinksBlock; onChange: (patch: Patch) => void }) {
@@ -264,6 +298,30 @@ export default function BlockEditor({ block, onChange }: { block: LinksBlock; on
               />
             </Field>
           </div>
+          {Schedule}
+          {Visible}
+        </div>
+      );
+
+    case 'survey':
+      return (
+        <div className="space-y-4">
+          <SurveyStatus />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <Field label="اسم الزرار" hint="ده اللي بيشوفه العميل في الصفحة، اكتبه زي ما تحب: «قيّم تجربتك»، «رأيك يهمنا»...">
+              <input value={block.title} onChange={(e) => onChange({ title: e.target.value })} maxLength={160} placeholder="قيّم تجربتك" className={field} />
+            </Field>
+            <Field label="سطر تحت الاسم (اختياري)">
+              <input value={block.body} onChange={(e) => onChange({ body: e.target.value })} maxLength={160} placeholder="رأيك يهمنا" className={field} />
+            </Field>
+          </div>
+          <Field label="الأيقونة"><IconPicker value={block.icon} onChange={(icon) => onChange({ icon })} brand={look.iconColor === 'brand'} /></Field>
+          {IconColorField}
+          <Field label="لون الزرار"><ColorPicker value={look.style} onChange={(style) => setLook({ style })} /></Field>
+          {toneField()}
+          <Field label="شارة صغيرة (اختياري)" hint="مثال: جديد، دقيقة واحدة">
+            <input value={block.badge ?? ''} onChange={(e) => onChange({ badge: e.target.value })} maxLength={30} className={`${field} max-w-xs`} />
+          </Field>
           {Schedule}
           {Visible}
         </div>

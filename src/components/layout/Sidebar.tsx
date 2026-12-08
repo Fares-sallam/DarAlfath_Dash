@@ -4,6 +4,7 @@ import { useLogo } from '@/contexts/LogoContext';
 import { toast } from 'sonner';
 import { STOREFRONT_URL } from '@/lib/storefront';
 import { usePendingReviewsCount } from '@/hooks/useReviews';
+import { useUnreadExperienceCount } from '@/hooks/useExperienceSurvey';
 import { usePendingChangeRequestsCount } from '@/hooks/useOrderChangeRequests';
 import type { AdminPermissions } from '@/contexts/AuthContext';
 import {
@@ -67,7 +68,10 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
-  const { data: pendingReviews = 0 } = usePendingReviewsCount();
+  const { data: pendingBookReviews = 0 } = usePendingReviewsCount();
+  const { data: unreadExperience = 0 } = useUnreadExperienceCount();
+  // The number beside «تقييمات العملاء»: comments waiting for approval plus survey answers not opened yet.
+  const pendingReviews = pendingBookReviews + unreadExperience;
   const { data: pendingChanges = 0 } = usePendingChangeRequestsCount();
   const { logoUrl } = useLogo();
 
@@ -144,7 +148,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                       </span>
                     )}
                     {item.id === 'reviews' && pendingReviews > 0 && (
-                      <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-[11px] font-bold text-gray-900 flex items-center justify-center" title={`${pendingReviews} تعليق بانتظار المراجعة`} data-testid="pending-reviews-badge">
+                      <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-[11px] font-bold text-gray-900 flex items-center justify-center" title={[pendingBookReviews > 0 && `${pendingBookReviews} تعليق بانتظار المراجعة`, unreadExperience > 0 && `${unreadExperience} رد جديد على استبيان تقييم التجربة`].filter(Boolean).join(' · ')} data-testid="pending-reviews-badge">
                         {pendingReviews}
                       </span>
                     )}

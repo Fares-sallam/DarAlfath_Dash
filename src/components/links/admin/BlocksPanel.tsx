@@ -1,5 +1,5 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { Heading as HeadingIcon, Image as ImageIcon, Layers, Link2, Minus, Plus, Tag, Type } from 'lucide-react';
+import { ClipboardList, Heading as HeadingIcon, Image as ImageIcon, Layers, Link2, Minus, Plus, Tag, Type } from 'lucide-react';
 import { BLOCK_KIND_LABEL, LINK_PRESETS, hasBrandColor, makeBlock, resolveLook, type BlockKind, type LinkPreset, type LinksBlock } from '@/lib/linksPage';
 import { LinkIcon } from '../linkIcons';
 import BlockCard, { describeBlock } from './BlockCard';
@@ -11,7 +11,13 @@ const KIND_BUTTONS: { kind: BlockKind; icon: typeof Link2; hint: string }[] = [
   { kind: 'heading', icon: HeadingIcon, hint: 'عنوان قسم' },
   { kind: 'text', icon: Type, hint: 'فقرة كلام' },
   { kind: 'divider', icon: Minus, hint: 'فاصل أو مسافة' },
+  { kind: 'survey', icon: ClipboardList, hint: 'زرار يفتح استبيان «تقييم التجربة»' },
 ];
+
+/** What a new block starts with, so it already looks like something. */
+const KIND_DEFAULTS: Partial<Record<BlockKind, Partial<LinksBlock>>> = {
+  survey: { title: 'قيّم تجربتك', body: 'رأيك يهمنا', icon: 'star', look: { style: 'primary' } },
+};
 
 const PRESET_GROUPS: { key: LinkPreset['group']; label: string }[] = [
   { key: 'social', label: 'حسابات التواصل الاجتماعي' },
@@ -105,12 +111,12 @@ export default function BlocksPanel({ blocks, setBlocks, openId, setOpenId }: Pr
       <div className="bg-white rounded-2xl border border-gray-100 p-4 space-y-4">
         <div>
           <h2 className="text-sm font-bold text-gray-700 flex items-center gap-2"><Plus size={15} className="text-indigo-500" /> إضافة عنصر</h2>
-          <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2">
             {KIND_BUTTONS.map(({ kind, icon: Icon, hint }) => (
               <button
                 key={kind}
                 type="button"
-                onClick={() => add(kind)}
+                onClick={() => add(kind, KIND_DEFAULTS[kind])}
                 data-testid={`add-${kind}`}
                 className="flex flex-col items-center gap-1 rounded-xl border border-gray-200 bg-white px-2 py-3 text-center hover:border-indigo-300 hover:bg-indigo-50/50 transition-colors"
               >

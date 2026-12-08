@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import {
-  AlertCircle, ArrowDown, ArrowUp, ChevronDown, Copy, Eye, EyeOff, GripVertical, Heading as HeadingIcon,
+  AlertCircle, ArrowDown, ArrowUp, ChevronDown, ClipboardList, Copy, Eye, EyeOff, GripVertical, Heading as HeadingIcon,
   Image as ImageIcon, Link2, Minus, Tag, Trash2, Type,
 } from 'lucide-react';
 import {
@@ -11,7 +11,7 @@ import { LinkIcon } from '../linkIcons';
 import BlockEditor from './BlockEditor';
 
 const KIND_ICON: Record<BlockKind, typeof Link2> = {
-  link: Link2, offer: Tag, image: ImageIcon, heading: HeadingIcon, text: Type, divider: Minus,
+  link: Link2, offer: Tag, image: ImageIcon, heading: HeadingIcon, text: Type, divider: Minus, survey: ClipboardList,
 };
 
 const STATUS: Record<BlockStatus, { label: string; tone: string }> = {
@@ -35,6 +35,8 @@ export function describeBlock(b: LinksBlock): { title: string; sub: string } {
       return { title: b.title.trim() || 'عنوان فاضي', sub: 'عنوان' };
     case 'text':
       return { title: b.body.trim().split('\n')[0].slice(0, 70) || 'نص فاضي', sub: 'نص' };
+    case 'survey':
+      return { title: b.title.trim() || 'استبيان من غير اسم', sub: 'بيفتح نافذة «تقييم التجربة»' };
     case 'divider':
       return { title: DIVIDER_TYPE_LABEL[look.dividerType], sub: `فاصل ${DIVIDER_LENGTH_LABEL[look.dividerLength]}` };
   }
@@ -106,7 +108,7 @@ export default function BlockCard({ block, index, count, open, onToggleOpen, onC
         <button type="button" onClick={onToggleOpen} aria-expanded={open} className="flex-1 basis-[12rem] min-w-0 flex items-center gap-3 text-right py-1">
           <span className="w-6 text-center text-xs font-bold text-gray-300 flex-shrink-0">{index + 1}</span>
           <span className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${block.is_active ? 'bg-indigo-50 text-indigo-600' : 'bg-gray-100 text-gray-400'}`}>
-            {block.kind === 'link' && block.icon ? <LinkIcon name={block.icon} size={17} /> : <KindIcon size={17} />}
+            {(block.kind === 'link' || block.kind === 'survey') && block.icon ? <LinkIcon name={block.icon} size={17} /> : <KindIcon size={17} />}
           </span>
           <span className="min-w-0">
             <span className="block text-sm font-bold text-gray-800 truncate">{title}</span>

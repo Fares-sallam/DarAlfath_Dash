@@ -1,10 +1,14 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Layout from '@/components/layout/Layout';
+import ExperienceResponses from '@/components/experience/ExperienceResponses';
+import ExperienceSetup from '@/components/experience/ExperienceSetup';
+import { useExperienceResponses, useExperienceSurveyAdmin, useUnreadExperienceCount } from '@/hooks/useExperienceSurvey';
 import {
   Star, Search, Eye, EyeOff, Trash2, Loader2, AlertTriangle, MessageSquareText, BadgeCheck, Check,
 } from 'lucide-react';
 import {
-  useReviews, useSetReviewStatus, useDeleteReview, type ProductReview, type ReviewStatus,
+  useReviews, useSetReviewStatus, useDeleteReview, usePendingReviewsCount, type ProductReview, type ReviewStatus,
 } from '@/hooks/useReviews';
 
 type Filter = 'pending' | 'approved' | 'hidden' | 'all';
@@ -22,7 +26,110 @@ const STATUS_BADGE: Record<ReviewStatus, { label: string; tone: string }> = {
   hidden: { label: 'مخفي', tone: 'bg-gray-100 text-gray-500' },
 };
 
+const TABS = [
+  { key: 'books', label: 'تعليقات الكتب' },
+  { key: 'experience', label: 'تقييم التجربة' },
+] as const;
+type Tab = (typeof TABS)[number]['key'];
+
+const VIEWS = [
+  { key: 'responses', label: 'الردود' },
+  { key: 'setup', label: 'إعداد الاستبيان' },
+] as const;
+type View = (typeof VIEWS)[number]['key'];
+
+/**
+ * تقييمات العملاء: what customers say about the books (comments the store approves) and about the company
+ * itself (the experience survey the owner writes, opened from the links page).
+ */
 export default function Reviews() {
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = params.get('tab') === 'experience' ? 'experience' : 'books';
+  const { data: pendingBooks = 0 } = usePendingReviewsCount();
+  const { data: unread = 0 } = useUnreadExperienceCount();
+  const { data: survey } = useExperienceSurveyAdmin();
+  const { data: responses } = useExperienceResponses();
+
+  // With nothing answered yet the useful place is the questions; after that, the answers.
+  const fallbackView: View = survey && survey.questions.length === 0 && (responses?.length ?? 0) === 0 ? 'setup' : 'responses';
+  const view: View = params.get('view') === 'setup' ? 'setup' : params.get('view') === 'responses' ? 'responses' : fallbackView;
+
+  const go = (next: Partial<{ tab: Tab; view: View }>) => {
+    const p = new URLSearchParams(params);
+    if (next.tab) {
+      if (next.tab === 'books') { p.delete('tab'); p.delete('view'); } else p.set('tab', next.tab);
+    }
+    if (next.view) p.set('view', next.view);
+    setParams(p, { replace: true });
+  };
+
+  return (
+    <Layout>
+      <div className="space-y-5">
+        <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
+          <Star className="text-indigo-600" size={24} />
+          تقييمات العملاء
+        </h1>
+
+        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="نوع التقييم">
+          {TABS.map((t) => {
+            const on = t.key === tab;
+            const count = t.key === 'books' ? pendingBooks : unread;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => go({ tab: t.key })}
+                data-testid={`reviews-tab-${t.key}`}
+                className={`px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap border transition-colors ${
+                  on ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                {t.label}
+                {count > 0 && (
+                  <span className={`mr-2 inline-flex min-w-[20px] h-5 px-1.5 items-center justify-center rounded-full text-[11px] font-bold ${on ? 'bg-white/25 text-white' : 'bg-amber-400 text-gray-900'}`}>
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {tab === 'books' ? (
+          <BookReviews />
+        ) : (
+          <div className="space-y-4" role="tabpanel" aria-label="تقييم التجربة">
+            <div className="inline-flex gap-1 p-1 bg-gray-100 rounded-xl" role="radiogroup" aria-label="عرض">
+              {VIEWS.map((v) => {
+                const on = v.key === view;
+                return (
+                  <button
+                    key={v.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => go({ view: v.key })}
+                    data-testid={`experience-view-${v.key}`}
+                    className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors ${on ? 'bg-white shadow-sm text-indigo-700' : 'text-gray-500 hover:text-gray-700'}`}
+                  >
+                    {v.label}
+                    {v.key === 'responses' && unread > 0 && <span className="mr-1.5 text-teal-700">({unread})</span>}
+                  </button>
+                );
+              })}
+            </div>
+            {view === 'setup' ? <ExperienceSetup /> : <ExperienceResponses />}
+          </div>
+        )}
+      </div>
+    </Layout>
+  );
+}
+
+function BookReviews() {
   const { data: reviews = [], isLoading, isError, error } = useReviews();
   const setStatus = useSetReviewStatus();
   const deleteReview = useDeleteReview();
@@ -52,14 +159,10 @@ export default function Reviews() {
   }, [reviews]);
 
   return (
-    <Layout>
+    <>
       <div className="space-y-5">
         <div>
-          <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-            <Star className="text-indigo-600" size={24} />
-            تقييمات العملاء
-          </h1>
-          <p className="text-sm text-gray-500 mt-1">
+          <p className="text-sm text-gray-500">
             أي عميل يقدر يكتب تعليق على كتاب (باسمه وتقييمه)، حتى من غير حساب. التعليق مش بيظهر في صفحة الكتاب غير لما
             توافق عليه هنا. «مشتري موثّق» معناها إن صاحب التعليق مسجّل واستلم الكتاب فعلًا. الإخفاء بيشيله من صفحة الكتاب
             ويسيبه هنا، والحذف نهائي.
@@ -153,7 +256,7 @@ export default function Reviews() {
           )}
         </div>
       </div>
-    </Layout>
+    </>
   );
 }
 

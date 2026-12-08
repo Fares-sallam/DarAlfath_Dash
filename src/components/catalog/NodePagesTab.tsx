@@ -10,7 +10,7 @@ import { NODE_TYPE_LABELS, PAGE_LAYOUT_LABELS, buildTree, childrenOf, type Catal
 import { STOREFRONT_URL } from '@/lib/storefront';
 import { SITE_PREVIEW_READY, buildNodePageMessage, siteOrigin, sitePreviewUrl } from '@/lib/livePreview';
 import {
-  FONT_MAX, FONT_MIN, PAD_MAX, SECS_MAX, SECS_MIN, childImagePatches, formFromNode, nodePagePatch, nodePageProblems, pageSummary, previewFields, type MediaChoice, type NodePageForm,
+  FONT_MAX, FONT_MIN, PAD_MAX, SECS_MAX, SECS_MIN, SIZE_MAX, SIZE_MIN, childImagePatches, formFromNode, nodePagePatch, nodePageProblems, pageSummary, previewFields, type MediaChoice, type NodePageForm,
 } from '@/lib/nodePageDraft';
 import NodePagePanel from './NodePagePanel';
 import PicturePicker from './PicturePicker';
@@ -37,11 +37,11 @@ function Block({ title, hint, children, testId }: { title: string; hint?: string
 }
 
 /** A number chosen by sliding or typing. */
-function Amount({ label, value, min, max, unit = 'px', onChange, testId }: { label: string; value: number; min: number; max: number; unit?: string; onChange: (next: number) => void; testId: string }) {
+function Amount({ label, value, min, max, step, unit = 'px', onChange, testId }: { label: string; value: number; min: number; max: number; step?: number; unit?: string; onChange: (next: number) => void; testId: string }) {
   return (
     <div className="flex items-center gap-3">
       <span className="text-xs font-semibold text-gray-600 w-28 flex-shrink-0">{label}</span>
-      <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} className="flex-1 accent-blue-600" aria-label={label} />
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="flex-1 accent-blue-600" aria-label={label} />
       <div className="flex items-center gap-1 flex-shrink-0">
         <input type="number" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} className="input-field !w-20 !py-1.5 text-sm text-center" aria-label={`${label} (رقم)`} data-testid={testId} />
         <span className="text-[11px] text-gray-400">{unit}</span>
@@ -94,7 +94,7 @@ export default function NodePagesTab({ openNodeId, onOpened }: { openNodeId?: st
 
   const onSave = async () => {
     if (!node || !form) return;
-    if (hasProblems) { toast.error(problems.video ?? problems.strips ?? problems.secs ?? 'راجع الخانات'); return; }
+    if (hasProblems) { toast.error(problems.video ?? problems.strips ?? problems.secs ?? problems.size ?? 'راجع الخانات'); return; }
     const patch = nodePagePatch(node, form);
     if (Object.keys(patch).length === 0 && childPatches.length === 0) return;
     if (Object.keys(patch).length > 0) await update.mutateAsync({ id: node.id, patch });
@@ -231,6 +231,11 @@ export default function NodePagesTab({ openNodeId, onOpened }: { openNodeId?: st
                 <p className="text-[11px] text-gray-400 mt-1">بيقف لما الزائر يحط الماوس عليه أو يسحبه بإيده، ومبيتحركش لو جهازه طالب تقليل الحركة.</p>
               </div>
             )}
+            <div>
+              <Amount label="حجم الكروت" value={form.childStripSize} min={SIZE_MIN} max={SIZE_MAX} step={5} unit="%" onChange={(childStripSize) => set({ childStripSize })} testId="field-child-size" />
+              {problems.size && <span className="text-[11px] text-red-600 font-medium" data-testid="child-size-problem">{problems.size}</span>}
+              <p className="text-[11px] text-gray-400 mt-1">100% هو الحجم الحالي. الصورة والاسم بيكبروا ويصغروا مع بعض، وكل ما الكروت تصغر بيظهر منها عدد أكبر في الصف.</p>
+            </div>
           </div>
         )}
 

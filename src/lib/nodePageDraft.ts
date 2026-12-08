@@ -21,6 +21,8 @@ export interface NodePageForm {
   childStripShow: boolean;
   childStripAuto: boolean;
   childStripSecs: number;
+  /** the cards' size in percent of the usual one */
+  childStripSize: number;
   /** the pictures of the node's sub-categories as they are now in the form (node id → address, null = none) */
   childImages: Record<string, string | null>;
 }
@@ -30,6 +32,9 @@ export type NodePagePreviewFields = Partial<CatalogNode> & { child_images?: Reco
 
 export const SECS_MIN = 1;
 export const SECS_MAX = 10;
+export const SIZE_MIN = 60;
+export const SIZE_MAX = 160;
+export const SIZE_DEFAULT = 100;
 
 export const FONT_MIN = 12;
 export const FONT_MAX = 40;
@@ -61,6 +66,7 @@ export function formFromNode(node: CatalogNode, children: readonly Pick<CatalogN
     childStripShow: node.child_strip_show ?? false,
     childStripAuto: node.child_strip_auto ?? true,
     childStripSecs: node.child_strip_secs ?? 1,
+    childStripSize: node.child_strip_size ?? SIZE_DEFAULT,
     childImages: Object.fromEntries(children.map((child) => [child.id, child.image_url ?? null])),
   };
 }
@@ -83,6 +89,7 @@ export function previewFields(form: NodePageForm): NodePagePreviewFields {
     child_strip_show: form.childStripShow,
     child_strip_auto: form.childStripAuto,
     child_strip_secs: clamp(form.childStripSecs, SECS_MIN, SECS_MAX),
+    child_strip_size: Number.isFinite(form.childStripSize) ? clamp(form.childStripSize, SIZE_MIN, SIZE_MAX) : SIZE_DEFAULT,
     child_images: form.childImages,
   };
 }
@@ -114,9 +121,10 @@ export function childImagePatches(children: readonly Pick<CatalogNode, 'id' | 'i
   return out;
 }
 
-export function nodePageProblems(form: NodePageForm): { video?: string; strips?: string; secs?: string } {
-  const out: { video?: string; strips?: string; secs?: string } = {};
+export function nodePageProblems(form: NodePageForm): { video?: string; strips?: string; secs?: string; size?: string } {
+  const out: { video?: string; strips?: string; secs?: string; size?: string } = {};
   if (!Number.isFinite(form.childStripSecs) || form.childStripSecs < SECS_MIN || form.childStripSecs > SECS_MAX) out.secs = `مدة الحركة من ${SECS_MIN} لـ ${SECS_MAX} ثواني`;
+  if (!Number.isFinite(form.childStripSize) || form.childStripSize < SIZE_MIN || form.childStripSize > SIZE_MAX) out.size = `حجم الكروت من ${SIZE_MIN}% لـ ${SIZE_MAX}%`;
   if (form.videoUrl.trim() && !/^https:\/\/\S+$/i.test(form.videoUrl.trim())) out.video = 'رابط الفيديو لازم يبدأ بـ https://';
   if (!Number.isFinite(form.stripsLimit) || form.stripsLimit < 1 || form.stripsLimit > 60) out.strips = 'عدد الكتب في الشريط من 1 لـ 60';
   return out;

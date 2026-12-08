@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode } from './catalogTree';
-import { childImagePatches, formFromNode, mediaChoiceOf, nodePagePatch, nodePageProblems, pageSummary, previewFields } from './nodePageDraft';
+import { SIZE_DEFAULT, SIZE_MAX, SIZE_MIN, childImagePatches, formFromNode, mediaChoiceOf, nodePagePatch, nodePageProblems, pageSummary, previewFields } from './nodePageDraft';
 
 function node(over: Partial<CatalogNode> = {}): CatalogNode {
   return {
@@ -107,5 +107,51 @@ describe('the sub-categories strip', () => {
     expect(nodePageProblems({ ...base, childStripSecs: 0 }).secs).toBeTruthy();
     expect(nodePageProblems({ ...base, childStripSecs: 11 }).secs).toBeTruthy();
     expect(nodePageProblems({ ...base, childStripSecs: 3 }).secs).toBeUndefined();
+  });
+});
+
+describe('the size of the strip cards', () => {
+  it('a page that never had the column reads as 100% and saves nothing', () => {
+    const n = node();
+    const form = formFromNode(n);
+    expect(form.childStripSize).toBe(SIZE_DEFAULT);
+    expect(nodePagePatch(n, form)).toEqual({});
+    expect(previewFields(form).child_strip_size).toBe(100);
+  });
+  it('a saved size is read back as it is, and an untouched form still saves nothing', () => {
+    const n = node({ child_strip_size: 130 });
+    const form = formFromNode(n);
+    expect(form.childStripSize).toBe(130);
+    expect(nodePagePatch(n, form)).toEqual({});
+  });
+  it('changing only the size writes only the size (nothing else of the page moves)', () => {
+    const n = node({ child_strip_show: true });
+    expect(nodePagePatch(n, { ...formFromNode(n), childStripSize: 80 })).toEqual({ child_strip_size: 80 });
+    expect(nodePagePatch(n, { ...formFromNode(n), childStripSize: 100 })).toEqual({});
+  });
+  it('putting the size back to what it was saved as writes nothing', () => {
+    const n = node({ child_strip_size: 140 });
+    const moved = { ...formFromNode(n), childStripSize: 90 };
+    expect(nodePagePatch(n, { ...moved, childStripSize: 140 })).toEqual({});
+  });
+  it('the other strip settings do not touch the size, and the size does not touch them', () => {
+    const n = node();
+    const form = { ...formFromNode(n), childStripShow: true, childStripSecs: 5, childStripSize: 120 };
+    expect(nodePagePatch(n, form)).toEqual({ child_strip_show: true, child_strip_secs: 5, child_strip_size: 120 });
+    expect(nodePagePatch(n, { ...formFromNode(n), childStripShow: true })).toEqual({ child_strip_show: true });
+  });
+  it.each([
+    [-5, SIZE_MIN], [0, SIZE_MIN], [59, SIZE_MIN], [60, 60], [61, 61], [100, 100], [160, 160], [161, SIZE_MAX], [100000, SIZE_MAX], [99.6, 100], [Infinity, SIZE_DEFAULT], [NaN, SIZE_DEFAULT],
+  ])('a size of %s is shown on the site as %s (never outside 60–160)', (typed, shown) => {
+    expect(previewFields({ ...formFromNode(node()), childStripSize: typed }).child_strip_size).toBe(shown);
+  });
+  it('a size outside 60–160 (or not a number) blocks saving, one inside does not', () => {
+    const base = formFromNode(node());
+    for (const bad of [0, 59, 161, 1000, -1, NaN, Infinity]) expect(nodePageProblems({ ...base, childStripSize: bad }).size, String(bad)).toBeTruthy();
+    for (const good of [60, 61, 100, 159, 160]) expect(nodePageProblems({ ...base, childStripSize: good }).size, String(good)).toBeUndefined();
+  });
+  it('the size problem does not hide or replace the other problems', () => {
+    const out = nodePageProblems({ ...formFromNode(node()), childStripSize: 5, childStripSecs: 99, videoUrl: 'http://x', stripsLimit: 0 });
+    expect(Object.keys(out).sort()).toEqual(['secs', 'size', 'strips', 'video']);
   });
 });

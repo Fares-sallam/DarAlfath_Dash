@@ -55,6 +55,8 @@ export default function ExperienceSetup() {
   const settingsProblems = useMemo(() => validateSettings(settings), [settings]);
   const invalid = useMemo(() => questions.filter((q) => validateQuestion(q).length > 0), [questions]);
   const blocked = settingsProblems.length > 0 || invalid.length > 0 || questions.length > LIMITS.questions;
+  // At the limit the add buttons are off (and say why), instead of doing nothing when pressed.
+  const full = questions.length >= LIMITS.questions;
 
   const reveal = (id: string) => {
     setOpenId(id);
@@ -197,6 +199,11 @@ export default function ExperienceSetup() {
           {/* ── الأسئلة ── */}
           <div className="bg-white rounded-2xl border border-gray-100 p-4 space-y-3">
             <h2 className="text-sm font-bold text-gray-700 flex items-center gap-2"><Plus size={15} className="text-indigo-500" /> إضافة سؤال</h2>
+            {full && (
+              <p className="rounded-xl bg-amber-50 border border-amber-100 px-3 py-2 text-xs text-amber-800" data-testid="survey-full-note" role="note">
+                وصلت للحد الأقصى ({LIMITS.questions} سؤال). احذف سؤال عشان تضيف غيره (السؤال الموقوف بيتحسب ضمن الحد).
+              </p>
+            )}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
               {QUESTION_KINDS.map((kind) => {
                 const Icon = KIND_ICON[kind];
@@ -205,9 +212,10 @@ export default function ExperienceSetup() {
                     key={kind}
                     type="button"
                     onClick={() => add(kind)}
+                    disabled={full}
                     data-testid={`add-question-${kind}`}
                     title={QUESTION_KIND_HINT[kind]}
-                    className="flex flex-col items-center gap-1 rounded-xl border border-gray-200 bg-white px-2 py-3 text-center hover:border-indigo-300 hover:bg-indigo-50/50 transition-colors"
+                    className="flex flex-col items-center gap-1 rounded-xl border border-gray-200 bg-white px-2 py-3 text-center hover:border-indigo-300 hover:bg-indigo-50/50 transition-colors disabled:opacity-50 disabled:pointer-events-none"
                   >
                     <Icon size={18} className="text-indigo-600" />
                     <span className="text-sm font-bold text-gray-700">{QUESTION_KIND_LABEL[kind]}</span>
@@ -218,7 +226,7 @@ export default function ExperienceSetup() {
             <button
               type="button"
               onClick={() => add('short_text', { label: 'اسمك', is_name: true, is_required: false })}
-              disabled={hasName}
+              disabled={hasName || full}
               data-testid="add-question-name"
               className="flex items-center gap-1.5 pl-3 pr-2.5 py-1.5 rounded-full border border-gray-200 bg-white text-xs font-semibold text-gray-600 hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:text-gray-600"
               title={hasName ? 'فيه سؤال اسم بالفعل' : undefined}

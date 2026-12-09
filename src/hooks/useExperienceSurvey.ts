@@ -78,7 +78,9 @@ export function useSaveExperienceSurvey() {
 /* ── Responses ────────────────────────────────────────────────────────── */
 
 /** The newest responses, most recent first (the page shows them in pages of its own). */
-const RESPONSES_LIMIT = 1000;
+export const RESPONSES_LIMIT = 1000;
+/** Ids per request when many responses are marked read at once (a long id list would not fit in the request address). */
+export const READ_CHUNK = 100;
 
 export function useExperienceResponses() {
   return useQuery({
@@ -121,9 +123,10 @@ export function useSetExperienceRead() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ ids, read }: { ids: string[]; read: boolean }) => {
-      if (ids.length === 0) return;
-      const { error } = await supabase.from('experience_survey_responses').update({ is_read: read }).in('id', ids);
-      if (error) throw error;
+      for (let i = 0; i < ids.length; i += READ_CHUNK) {
+        const { error } = await supabase.from('experience_survey_responses').update({ is_read: read }).in('id', ids.slice(i, i + READ_CHUNK));
+        if (error) throw error;
+      }
     },
     onSuccess: () => refreshResponses(qc),
     onError: (e: Error) => toast.error(e.message),

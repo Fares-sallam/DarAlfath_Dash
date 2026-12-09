@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { CheckCheck, Inbox, Loader2, MailOpen, Search, Star, Trash2 } from 'lucide-react';
 import { Segmented } from '@/components/links/admin/ui';
 import {
-  useDeleteExperienceResponse, useExperienceResponses, useExperienceSurveyAdmin, useSetExperienceRead,
+  RESPONSES_LIMIT, useDeleteExperienceResponse, useExperienceResponses, useExperienceSurveyAdmin, useSetExperienceRead,
 } from '@/hooks/useExperienceSurvey';
 import {
   LIMITS, answerText, responseName, summarizeResponses,
@@ -110,7 +110,8 @@ function ResponseCard({ r, onRead, onDelete }: { r: SurveyResponse; onRead: () =
         </div>
       </div>
       <dl className="mt-1 divide-y divide-gray-50">
-        {r.answers.filter((a) => !a.is_name).map((a) => <AnswerLine key={a.q} a={a} />)}
+        {/* keyed by position too: two stored answers can carry the same question id (an old or hand-edited row) */}
+        {r.answers.filter((a) => !a.is_name).map((a, i) => <AnswerLine key={`${a.q}-${i}`} a={a} />)}
       </dl>
     </li>
   );
@@ -127,6 +128,8 @@ export default function ExperienceResponses() {
   const [shown, setShown] = useState(PAGE);
 
   const unread = useMemo(() => responses.filter((r) => !r.is_read), [responses]);
+  // The page loads the newest RESPONSES_LIMIT answers; when it got that many there may be older ones it did not load.
+  const capped = responses.length >= RESPONSES_LIMIT;
   const summaries = useMemo(() => summarizeResponses(responses, survey?.questions.map((q) => q.id) ?? []), [responses, survey]);
 
   const filtered = useMemo(() => {
@@ -166,7 +169,7 @@ export default function ExperienceResponses() {
         </div>
         <div className="bg-white rounded-2xl border border-gray-100 p-4">
           <p className="text-xs text-gray-400">كل الردود</p>
-          <p className="text-2xl font-bold text-gray-800 mt-1" data-testid="survey-total-count">{responses.length}</p>
+          <p className="text-2xl font-bold text-gray-800 mt-1" data-testid="survey-total-count">{responses.length}{capped ? '+' : ''}</p>
         </div>
         <div className="bg-white rounded-2xl border border-gray-100 p-4 col-span-2 sm:col-span-1">
           <p className="text-xs text-gray-400">آخر رد</p>
@@ -174,11 +177,17 @@ export default function ExperienceResponses() {
         </div>
       </div>
 
+      {capped && (
+        <p className="rounded-xl bg-amber-50 border border-amber-100 px-3 py-2 text-xs text-amber-800 leading-relaxed" data-testid="survey-capped-note" role="note">
+          بنعرض أحدث {RESPONSES_LIMIT} رد بس. الأرقام والملخص تحت محسوبة على الردود دي، وفيه ردود أقدم مش ظاهرة هنا.
+        </p>
+      )}
+
       {summaries.length > 0 && (
         <section aria-label="ملخص الإجابات" className="space-y-3">
           <h2 className="text-sm font-bold text-gray-700">ملخص الإجابات</h2>
           <ul className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            {summaries.map((s) => <SummaryCard key={s.q} s={s} total={responses.length} />)}
+            {summaries.map((s) => <SummaryCard key={`${s.q}|${s.kind}`} s={s} total={responses.length} />)}
           </ul>
         </section>
       )}

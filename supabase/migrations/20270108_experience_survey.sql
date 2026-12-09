@@ -51,7 +51,7 @@ create table if not exists public.experience_survey_questions (
   is_active    boolean not null default true,
   -- The choices of a single / multi question: a JSON array of texts. Empty for the other kinds.
   options      jsonb not null default '[]'::jsonb
-               check (jsonb_typeof(options) = 'array' and jsonb_array_length(options) <= 20 and octet_length(options::text) <= 4000),
+               check (jsonb_typeof(options) = 'array' and jsonb_array_length(options) <= 20 and octet_length(options::text) <= 8000),
   -- A short text that holds the customer's name: it becomes the heading of the response in the dashboard.
   is_name      boolean not null default false,
   created_at   timestamptz not null default now(),
@@ -120,7 +120,9 @@ create table if not exists public.experience_survey_responses (
   created_at  timestamptz not null default now(),
   -- [{ "q": <question id>, "kind": "rating", "label": "<the question as it was asked>", "value": 4, "is_name": false }, ...]
   -- value: a number (rating), a text (single / short / long) or an array of texts (multi). Skipped optional questions are left out.
-  answers     jsonb not null check (jsonb_typeof(answers) = 'array' and jsonb_array_length(answers) <= 40 and octet_length(answers::text) <= 30000),
+  -- At most 40 answers; the byte limit is generous on purpose: each answer carries the wording of its question, and 40
+  -- long texts full of emoji are about 200 000 bytes. A real response is a few hundred bytes.
+  answers     jsonb not null check (jsonb_typeof(answers) = 'array' and jsonb_array_length(answers) <= 40 and octet_length(answers::text) <= 300000),
   -- Has the owner opened it in the dashboard (drives the unread counter).
   is_read     boolean not null default false
 );

@@ -10,7 +10,7 @@ import PreviewDock from '@/components/preview/PreviewDock';
 import type { AppNotice } from '@/lib/livePreview';
 import { useAppControlAdmin, useDisableAppMaintenance, useSaveAppControl } from '@/hooks/useAppControl';
 import ControlHistory from '@/components/appearance/ControlHistory';
-import { appControlProblems, minimumReleaseProblems, raisesMinimum, withCampaign } from '@/lib/appControlDraft';
+import { appControlProblems, huaweiFeaturesTurnedOn, minimumReleaseProblems, raisesMinimum, withCampaign } from '@/lib/appControlDraft';
 import {
   BUTTON_MAX, DEFAULT_APP_CONTROL, DEFAULT_MAINTENANCE_MESSAGE, DEFAULT_MAINTENANCE_TITLE, DEFAULT_UPDATE_MESSAGE, MESSAGE_MAX, POPUP_FREQUENCIES,
   POPUP_FREQUENCY_LABEL, POPUP_PLATFORMS, POPUP_PLATFORM_LABEL, TITLE_MAX, cleanBuild, isDefaultAppControl, maintenanceState, newCampaignId,
@@ -134,7 +134,7 @@ export default function AppControlAdmin() {
   const patchM = (next: Partial<AppControl['maintenance']>) => setDraft((d) => ({ ...d, maintenance: { ...d.maintenance, ...next } }));
   const patchU = (next: Partial<AppControl['update']>) => setDraft((d) => ({ ...d, update: { ...d.update, ...next } }));
   const patchP = (next: Partial<AppControl['popup']>) => setDraft((d) => ({ ...d, popup: { ...d.popup, ...next } }));
-  const setBuild = (kind: 'publishedBuild' | 'minBuild' | 'recommendedBuild', platform: 'ios' | 'android', value: number | null) =>
+  const setBuild = (kind: 'publishedBuild' | 'minBuild' | 'recommendedBuild', platform: 'ios' | 'android' | 'huawei', value: number | null) =>
     patchU({ [kind]: { ...draft.update[kind], [platform]: value } } as Partial<AppControl['update']>);
 
   const m = draft.maintenance;
@@ -148,6 +148,11 @@ export default function AppControlAdmin() {
     if (raised.length > 0) {
       const lines = raised.map((r) => `${r.label}: أي نسخة رقمها أقل من ${r.build}`).join('\n');
       const ok = window.confirm(`الحد الأدنى للتحديث هيتطبّق:\n${lines}\n\nأصحابها هيشوفوا شاشة تحديث ومش هيقدروا يكمّلوا من غيرها. اتأكد إن الرقم مش أعلى من آخر نسخة منشورة في المتجر. تحفظ؟`);
+      if (!ok) return;
+    }
+    const opening = saved ? huaweiFeaturesTurnedOn(saved, next) : [];
+    if (opening.length > 0) {
+      const ok = window.confirm(`هتفتح من النهارده على نسخة هواوي:\n${opening.join('\n')}\n\nده بيشتغل مع العملاء الحقيقيين فورًا. هل اتجرّب على موبايل هواوي حقيقي (شراء كامل / إشعار وصل)، وملف SQL اتطبق والدوال اتنشرت والأسرار اتضافت؟ تكمّل؟`);
       if (!ok) return;
     }
     setDraft(next);
@@ -263,7 +268,7 @@ export default function AppControlAdmin() {
                   <span role="columnheader">إجباري (أقل منه يحدّث)</span>
                   <span role="columnheader">مقترح (يقدر يأجّل)</span>
                 </div>
-                {([['ios', 'آيفون'], ['android', 'أندرويد']] as const).map(([platform, label]) => (
+                {([['ios', 'آيفون'], ['android', 'أندرويد'], ['huawei', 'هواوي']] as const).map(([platform, label]) => (
                   <div key={platform} className="grid grid-cols-[72px_repeat(3,minmax(0,1fr))] gap-2 items-center px-3 py-2.5" role="row" data-testid={`update-row-${platform}`}>
                     <span role="cell" className="text-sm font-semibold text-gray-800">{label}</span>
                     <div role="cell"><BuildInput label={`آخر بيلد منشور ${label}`} testId={`published-${platform}`} value={u.publishedBuild[platform]} onChange={(v) => setBuild('publishedBuild', platform, v)} /></div>
@@ -273,20 +278,46 @@ export default function AppControlAdmin() {
                 ))}
                 </div>
               </div>
-              <p className="text-[11px] text-gray-400 leading-relaxed">المنشور فعلًا: رقم تتأكد منه يدويًا في المتجر، مش مجرد رقم في مشروع التطبيق. آيفون: Build، أندرويد: Version code.</p>
+              <p className="text-[11px] text-gray-400 leading-relaxed">المنشور فعلًا: رقم تتأكد منه يدويًا في المتجر، مش مجرد رقم في مشروع التطبيق. آيفون: Build، أندرويد وهواوي: Version code (نسخة هواوي ليها رقمها المنفصل لأنها بتتنشر في AppGallery).</p>
               <Field label="رسالة التحديث" hint={`سيبها فاضية للرسالة الأصلية: «${DEFAULT_UPDATE_MESSAGE}»`}>
                 <textarea rows={2} value={u.message} maxLength={MESSAGE_MAX} data-testid="update-message" onChange={(e) => patchU({ message: e.target.value })} className={`${field} resize-y`} />
               </Field>
               <English open={Boolean(u.messageEn)} testId="update-english">
                 <textarea aria-label="رسالة التحديث بالإنجليزي" dir="ltr" rows={2} value={u.messageEn} maxLength={MESSAGE_MAX} onChange={(e) => patchU({ messageEn: e.target.value })} className={`${field} resize-y`} />
               </English>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <Field label="رابط آيفون (اختياري)" hint="سيبه فاضي لصفحة التطبيق في App Store">
                   <input dir="ltr" value={u.storeUrl.ios} placeholder="https://apps.apple.com/…" data-testid="store-ios" onChange={(e) => patchU({ storeUrl: { ...u.storeUrl, ios: e.target.value } })} className={field} />
                 </Field>
                 <Field label="رابط أندرويد (اختياري)" hint="سيبه فاضي لصفحة التطبيق في Google Play">
                   <input dir="ltr" value={u.storeUrl.android} placeholder="https://play.google.com/…" data-testid="store-android" onChange={(e) => patchU({ storeUrl: { ...u.storeUrl, android: e.target.value } })} className={field} />
                 </Field>
+                <Field label="رابط هواوي (اختياري)" hint="رابط التطبيق في AppGallery. سيبه فاضي = من غير زرار تحديث على هواوي">
+                  <input dir="ltr" value={u.storeUrl.huawei} placeholder="https://appgallery.huawei.com/app/…" data-testid="store-huawei" onChange={(e) => patchU({ storeUrl: { ...u.storeUrl, huawei: e.target.value } })} className={field} />
+                </Field>
+              </div>
+              <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 space-y-2" data-testid="huawei-features">
+                <div>
+                  <div className="text-sm font-bold text-amber-900">مفاتيح نسخة هواوي (AppGallery)</div>
+                  <p className="text-[11px] text-amber-800 leading-relaxed">
+                    الاتنين مقفولين افتراضيًا. <strong>ما تفتحهمش قبل ما حد يجرّب على موبايل هواوي حقيقي</strong> ويتأكد إن الشراء بيكمّل والإشعار بيوصل،
+                    وقبل ما يتطبق ملف SQL بتاع هواوي وتتنشر الدوال وتتضاف أسرار HUAWEI على السيرفر. لما تقفلهم النسخة بترجع تتصرف زي ما كانت من غير بناء جديد.
+                  </p>
+                </div>
+                <SwitchRow
+                  title="شراء الكتب الإلكترونية على هواوي"
+                  hint="مقفول: زرار الشراء بيظهر «غير متاح» ومفيش أي اتصال بخدمة الدفع بتاعة هواوي"
+                  checked={u.features.huaweiIap}
+                  onChange={(huaweiIap) => patchU({ features: { ...u.features, huaweiIap } })}
+                  label="تشغيل شراء الكتب الإلكترونية على هواوي"
+                />
+                <SwitchRow
+                  title="إشعارات هواوي"
+                  hint="مقفول: التطبيق ما بيطلبش إذن ولا بيسجّل الجهاز، والسيرفر ما بيبعتش لأجهزة هواوي"
+                  checked={u.features.huaweiPush}
+                  onChange={(huaweiPush) => patchU({ features: { ...u.features, huaweiPush } })}
+                  label="تشغيل إشعارات هواوي"
+                />
               </div>
             </Section>
 

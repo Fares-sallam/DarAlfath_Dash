@@ -17,10 +17,10 @@ export function appControlProblems(draft: AppControl): string[] {
   if (m.title.length > TITLE_MAX || m.titleEn.length > TITLE_MAX) problems.push(`الصيانة: العنوان أطول من ${TITLE_MAX} حرف.`);
   if (m.message.length > MESSAGE_MAX || m.messageEn.length > MESSAGE_MAX) problems.push(`الصيانة: الرسالة أطول من ${MESSAGE_MAX} حرف.`);
 
-  for (const [label, value] of [['iOS', u.storeUrl.ios], ['أندرويد', u.storeUrl.android]] as const) {
+  for (const [label, value] of [['iOS', u.storeUrl.ios], ['أندرويد', u.storeUrl.android], ['هواوي', u.storeUrl.huawei]] as const) {
     if (value.trim() !== '' && cleanStoreUrl(value) === '') problems.push(`التحديث: رابط المتجر لـ ${label} لازم يبدأ بـ https://`);
   }
-  for (const [label, key] of [['iOS', 'ios'], ['أندرويد', 'android']] as const) {
+  for (const [label, key] of [['iOS', 'ios'], ['أندرويد', 'android'], ['هواوي', 'huawei']] as const) {
     const min = u.minBuild[key];
     const rec = u.recommendedBuild[key];
     if (min !== null && rec !== null && rec < min) problems.push(`التحديث (${label}): رقم «مقترح» أقل من «إجباري»، فمالوش لازمة.`);
@@ -45,9 +45,9 @@ export function withCampaign(popup: PopupSettings, now: number = Date.now(), ran
 }
 
 /** Does saving raise a minimum build that was lower (or absent) before: the one change that can lock people out. */
-export function raisesMinimum(saved: AppControl, draft: AppControl): { platform: 'ios' | 'android'; label: string; build: number }[] {
-  const out: { platform: 'ios' | 'android'; label: string; build: number }[] = [];
-  for (const [platform, label] of [['ios', 'iOS'], ['android', 'أندرويد']] as const) {
+export function raisesMinimum(saved: AppControl, draft: AppControl): { platform: 'ios' | 'android' | 'huawei'; label: string; build: number }[] {
+  const out: { platform: 'ios' | 'android' | 'huawei'; label: string; build: number }[] = [];
+  for (const [platform, label] of [['ios', 'iOS'], ['android', 'أندرويد'], ['huawei', 'هواوي']] as const) {
     const next = draft.update.minBuild[platform];
     const before = saved.update.minBuild[platform];
     if (next !== null && (before === null || next > before)) out.push({ platform, label, build: next });
@@ -55,9 +55,24 @@ export function raisesMinimum(saved: AppControl, draft: AppControl): { platform:
   return out;
 }
 
+/** The Huawei switches this save turns ON (they ship off until a real Huawei phone has proved them): the app asks before opening one. */
+export function huaweiFeaturesTurnedOn(saved: AppControl, draft: AppControl): string[] {
+  const out: string[] = [];
+  if (draft.update.features.huaweiIap && !saved.update.features.huaweiIap) out.push('شراء الكتب الإلكترونية على هواوي');
+  if (draft.update.features.huaweiPush && !saved.update.features.huaweiPush) out.push('إشعارات هواوي');
+  return out;
+}
+
+/** The only addresses a store link may point to: a forced-update screen must never send customers anywhere else. */
+const STORE_HOSTS = {
+  ios: ['apps.apple.com'],
+  android: ['play.google.com'],
+  huawei: ['appgallery.huawei.com', 'appgallery.cloud.huawei.com'],
+} as const;
+
 /** A new hard gate, or a changed published-build claim, must remain internally consistent. */
 export function minimumReleaseProblems(saved: AppControl, draft: AppControl): string[] {
-  return ([['ios', 'iOS'], ['android', 'أندرويد']] as const).flatMap(([platform, label]) => {
+  return ([['ios', 'iOS'], ['android', 'أندرويد'], ['huawei', 'هواوي']] as const).flatMap(([platform, label]) => {
     const build = draft.update.minBuild[platform];
     if (build === null) return [];
     const newlyRaised = raisesMinimum(saved, draft).some((entry) => entry.platform === platform);
@@ -68,10 +83,10 @@ export function minimumReleaseProblems(saved: AppControl, draft: AppControl): st
     if (published === null) return [`التحديث (${label}): سجّل رقم آخر بيلد منشور قبل تشغيل التحديث الإجباري.`];
     if (build > published) return [`التحديث (${label}): الحد الإجباري ${build} أعلى من آخر بيلد منشور ${published}.`];
     const storeUrl = draft.update.storeUrl[platform];
-    const allowedHost = platform === 'ios' ? 'apps.apple.com' : 'play.google.com';
+    const allowedHosts = STORE_HOSTS[platform];
     if (storeUrl) {
       try {
-        if (new URL(storeUrl).hostname !== allowedHost) return [`التحديث (${label}): رابط المتجر لازم يكون على ${allowedHost}.`];
+        if (!(allowedHosts as readonly string[]).includes(new URL(storeUrl).hostname)) return [`التحديث (${label}): رابط المتجر لازم يكون على ${allowedHosts[0]}.`];
       } catch {
         return [`التحديث (${label}): رابط المتجر غير صالح.`];
       }

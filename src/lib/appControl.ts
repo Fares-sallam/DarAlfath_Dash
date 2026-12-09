@@ -25,6 +25,18 @@ export interface MaintenanceSettings {
 export interface PlatformBuilds {
   ios: number | null;
   android: number | null;
+  /** The AppGallery build (Huawei phones). A build counts as Huawei only when it was made with the `huawei` profile. */
+  huawei: number | null;
+}
+
+/**
+ * What is switched on for Huawei phones. Both are OFF until the owner turns them on in the dashboard, because HUAWEI's
+ * purchase and notification services can only be proven on a real Huawei phone: until then the Huawei app simply hides the
+ * e-book buy button and does not ask HUAWEI for a notification address. Nothing here affects the iPhone or Google Play apps.
+ */
+export interface HuaweiFeatures {
+  huaweiIap: boolean;
+  huaweiPush: boolean;
 }
 
 export interface UpdateSettings {
@@ -37,7 +49,8 @@ export interface UpdateSettings {
   message: string;
   messageEn: string;
   /** Where «تحديث» goes; empty = the store page the app itself knows. */
-  storeUrl: { ios: string; android: string };
+  storeUrl: { ios: string; android: string; huawei: string };
+  features: HuaweiFeatures;
 }
 
 export const POPUP_FREQUENCIES = ['once', 'daily', 'launch'] as const;
@@ -48,9 +61,9 @@ export const POPUP_FREQUENCY_LABEL: Record<PopupFrequency, string> = {
   launch: 'كل مرة يفتح فيها التطبيق',
 };
 
-export const POPUP_PLATFORMS = ['all', 'ios', 'android'] as const;
+export const POPUP_PLATFORMS = ['all', 'ios', 'android', 'huawei'] as const;
 export type PopupPlatform = (typeof POPUP_PLATFORMS)[number];
-export const POPUP_PLATFORM_LABEL: Record<PopupPlatform, string> = { all: 'الاتنين', ios: 'آيفون بس', android: 'أندرويد بس' };
+export const POPUP_PLATFORM_LABEL: Record<PopupPlatform, string> = { all: 'الكل', ios: 'آيفون بس', android: 'أندرويد (جوجل بلاي) بس', huawei: 'هواوي بس' };
 
 export interface PopupSettings {
   enabled: boolean;
@@ -91,12 +104,13 @@ export const DEFAULT_APP_CONTROL: AppControl = {
   mirrorWeb: true,
   maintenance: { enabled: false, title: '', message: '', titleEn: '', messageEn: '', startsAt: null, endsAt: null },
   update: {
-    publishedBuild: { ios: null, android: null },
-    minBuild: { ios: null, android: null },
-    recommendedBuild: { ios: null, android: null },
+    publishedBuild: { ios: null, android: null, huawei: null },
+    minBuild: { ios: null, android: null, huawei: null },
+    recommendedBuild: { ios: null, android: null, huawei: null },
     message: '',
     messageEn: '',
-    storeUrl: { ios: '', android: '' },
+    storeUrl: { ios: '', android: '', huawei: '' },
+    features: { huaweiIap: false, huaweiPush: false },
   },
   popup: {
     enabled: false,
@@ -180,7 +194,13 @@ const CAMPAIGN = /^[A-Za-z0-9_-]{4,40}$/;
 
 function pickBuilds(raw: unknown): PlatformBuilds {
   const r = isObject(raw) ? raw : {};
-  return { ios: cleanBuild(r.ios), android: cleanBuild(r.android) };
+  return { ios: cleanBuild(r.ios), android: cleanBuild(r.android), huawei: cleanBuild(r.huawei) };
+}
+
+/** A switch is on only when it is exactly `true`: a missing, misspelt or string value means «off». */
+function pickFeatures(raw: unknown): HuaweiFeatures {
+  const r = isObject(raw) ? raw : {};
+  return { huaweiIap: r.huaweiIap === true, huaweiPush: r.huaweiPush === true };
 }
 
 /** What is saved, made complete and safe: anything missing or odd means «not switched on». */
@@ -208,7 +228,8 @@ export function resolveAppControl(raw: unknown): AppControl {
       recommendedBuild: pickBuilds(u.recommendedBuild),
       message: cleanText(u.message, MESSAGE_MAX, true),
       messageEn: cleanText(u.messageEn, MESSAGE_MAX, true),
-      storeUrl: { ios: cleanStoreUrl(store.ios), android: cleanStoreUrl(store.android) },
+      storeUrl: { ios: cleanStoreUrl(store.ios), android: cleanStoreUrl(store.android), huawei: cleanStoreUrl(store.huawei) },
+      features: pickFeatures(u.features),
     },
     popup: {
       enabled: p.enabled === true,
@@ -240,7 +261,10 @@ export const isDefaultAppControl = (control: AppControl): boolean =>
 
 // ── Deciding what the app does ───────────────────────────────────────────────
 
-export type AppPlatform = 'ios' | 'android' | 'web' | string;
+export type AppPlatform = 'ios' | 'android' | 'huawei' | 'web' | string;
+
+const isStorePlatform = (platform: AppPlatform): platform is 'ios' | 'android' | 'huawei' =>
+  platform === 'ios' || platform === 'android' || platform === 'huawei';
 
 /** The text in the reader's language: the English one when the app is in English and one was written, else the Arabic one. */
 export const pickText = (ar: string, en: string, language: 'ar' | 'en'): string => (language === 'en' && en ? en : ar);
@@ -276,7 +300,7 @@ export type UpdateState = 'required' | 'recommended' | 'none';
 
 /** What the update rules say for this phone. An unknown platform or build is never asked to update. */
 export function updateState(update: UpdateSettings, platform: AppPlatform, build: number | null): UpdateState {
-  if ((platform !== 'ios' && platform !== 'android') || build === null) return 'none';
+  if (!isStorePlatform(platform) || build === null) return 'none';
   const min = update.minBuild[platform];
   if (min !== null && build < min) return 'required';
   const recommended = update.recommendedBuild[platform];
@@ -285,9 +309,9 @@ export function updateState(update: UpdateSettings, platform: AppPlatform, build
 }
 
 /** Where «تحديث» goes: the address written in the dashboard, else the one the app knows for its own store page. */
-export function storeLinkFor(update: UpdateSettings, platform: AppPlatform, fallback: { ios: string; android: string }): string {
-  if (platform !== 'ios' && platform !== 'android') return '';
-  return update.storeUrl[platform] || fallback[platform];
+export function storeLinkFor(update: UpdateSettings, platform: AppPlatform, fallback: { ios: string; android: string; huawei?: string }): string {
+  if (!isStorePlatform(platform)) return '';
+  return update.storeUrl[platform] || fallback[platform] || '';
 }
 
 export interface PopupContext {

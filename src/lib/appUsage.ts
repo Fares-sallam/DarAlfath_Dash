@@ -8,6 +8,8 @@ export interface AppUsage {
   appCustomers: number;
   android: number;
   ios: number;
+  /** on the AppGallery (Huawei) build; 0 until the server reports it (an older database answers without it) */
+  huawei: number;
   /** seen on both platforms (counted once in appCustomers, once in each platform) */
   both: number;
   /** app customers whose last sign of life is in the last 7 / 30 days */
@@ -26,6 +28,7 @@ export interface AppUsage {
   /** the staff accounts by platform (one account on both counts in each) */
   staffAndroid: number;
   staffIos: number;
+  staffHuawei: number;
   generatedAt: string | null;
 }
 
@@ -43,6 +46,7 @@ export function parseAppUsage(raw: unknown): AppUsage | null {
     appCustomers: count(r.app_customers),
     android: count(r.android),
     ios: count(r.ios),
+    huawei: count(r.huawei),
     both: count(r.both),
     active7d: count(r.active_7d),
     active30d: count(r.active_30d),
@@ -53,6 +57,7 @@ export function parseAppUsage(raw: unknown): AppUsage | null {
     staffInApp: count(r.staff_in_app),
     staffAndroid: count(r.staff_android),
     staffIos: count(r.staff_ios),
+    staffHuawei: count(r.staff_huawei),
     generatedAt: typeof r.generated_at === 'string' ? r.generated_at : null,
   };
 }

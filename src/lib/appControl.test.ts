@@ -151,3 +151,65 @@ describe('the row to save', () => {
     expect(appControlToRow(resolveAppControl({ maintenance: row.maintenance, update_policy: row.update_policy, popup: row.popup }))).toEqual(row);
   });
 });
+
+describe('Huawei is the third platform', () => {
+  it('has its own builds, its own store address and its own switches, and the switches are on only for exactly true', () => {
+    const rule = resolveAppControl({
+      update_policy: {
+        minBuild: { ios: 12, android: 17, huawei: 5 },
+        recommendedBuild: { huawei: 9 },
+        storeUrl: { huawei: 'https://appgallery.huawei.com/app/C1', android: 'https://play.google.com/store/apps/details?id=x' },
+        features: { huaweiIap: true, huaweiPush: 'true' },
+      },
+    }).update;
+    expect(updateState(rule, 'huawei', 4)).toBe('required');
+    expect(updateState(rule, 'huawei', 5)).toBe('recommended');
+    expect(updateState(rule, 'huawei', 9)).toBe('none');
+    // the other platforms' rules do not leak into Huawei, and Huawei's do not leak into them
+    expect(updateState(resolveAppControl({ update_policy: { minBuild: { android: 17 } } }).update, 'huawei', 1)).toBe('none');
+    expect(updateState(resolveAppControl({ update_policy: { minBuild: { huawei: 5 } } }).update, 'android', 1)).toBe('none');
+    expect(rule.features).toEqual({ huaweiIap: true, huaweiPush: false });
+    expect(storeLinkFor(rule, 'huawei', { ios: 'a', android: 'b' })).toBe('https://appgallery.huawei.com/app/C1');
+  });
+
+  it('with nothing saved both switches are off and no store address is made up', () => {
+    for (const raw of [null, {}, { update_policy: {} }, { update_policy: { features: null } }, { update_policy: { features: [] } }, { update_policy: { features: 'on' } }]) {
+      const update = resolveAppControl(raw).update;
+      expect(update.features).toEqual({ huaweiIap: false, huaweiPush: false });
+      expect(storeLinkFor(update, 'huawei', { ios: 'a', android: 'b' })).toBe('');
+    }
+    expect(storeLinkFor(DEFAULT_APP_CONTROL.update, 'web', { ios: 'a', android: 'b', huawei: 'c' })).toBe('');
+  });
+
+  it('a pop-up for «android only» is not shown on a Huawei phone, and «huawei only» is shown only there', () => {
+    const p = (platform: string) => resolveAppControl({ popup: { enabled: true, campaign: 'camp0001', title: 'عرض', platform } }).popup;
+    const c = (platform: string) => ({ now: NOW, platform, lastShownAt: null as number | null, shownThisLaunch: false });
+    expect(popupDue(p('android'), c('huawei'))).toBe(false);
+    expect(popupDue(p('huawei'), c('huawei'))).toBe(true);
+    expect(popupDue(p('huawei'), c('android'))).toBe(false);
+    expect(popupDue(p('huawei'), c('ios'))).toBe(false);
+    expect(popupDue(p('all'), c('huawei'))).toBe(true);
+  });
+
+  it('saving from the dashboard keeps every Huawei setting exactly (the app reads what this writes)', () => {
+    const control = resolveAppControl({
+      update_policy: {
+        publishedBuild: { huawei: 12 }, minBuild: { huawei: 10 }, recommendedBuild: { huawei: 11 },
+        storeUrl: { huawei: 'https://appgallery.huawei.com/app/C100' }, features: { huaweiIap: true, huaweiPush: true },
+      },
+      popup: { enabled: true, campaign: 'camp0002', title: 'ترحيب', platform: 'huawei' },
+    });
+    const row = appControlToRow(control);
+    const back = resolveAppControl(row);
+    expect(back).toEqual(control);
+    expect(row.update_policy.features).toEqual({ huaweiIap: true, huaweiPush: true });
+    expect(row.update_policy.minBuild.huawei).toBe(10);
+    expect(row.popup.platform).toBe('huawei');
+  });
+
+  it('a hostile store address for Huawei is dropped, a plain http one too', () => {
+    for (const bad of ['http://appgallery.huawei.com/app/C1', 'javascript:alert(1)', 'appgallery.huawei.com/app/C1', '', null, 5]) {
+      expect(resolveAppControl({ update_policy: { storeUrl: { huawei: bad } } }).update.storeUrl.huawei).toBe('');
+    }
+  });
+});

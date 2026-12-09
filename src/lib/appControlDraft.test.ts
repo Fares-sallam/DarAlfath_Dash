@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_APP_CONTROL, resolveAppControl, type AppControl } from './appControl';
-import { appControlProblems, maintenanceOff, minimumReleaseProblems, raisesMinimum, withCampaign } from './appControlDraft';
+import { appControlProblems, huaweiFeaturesTurnedOn, maintenanceOff, minimumReleaseProblems, raisesMinimum, withCampaign } from './appControlDraft';
 
 const draft = (over: Partial<{ maintenance: object; update: object; popup: object }> = {}): AppControl => ({
   mirrorWeb: DEFAULT_APP_CONTROL.mirrorWeb,
@@ -29,9 +29,10 @@ describe('appControlProblems', () => {
   });
 
   it('store addresses and build numbers', () => {
-    expect(appControlProblems(draft({ update: { storeUrl: { ios: 'http://x', android: '' } } }))[0]).toContain('iOS');
-    expect(appControlProblems(draft({ update: { minBuild: { ios: 12, android: null }, recommendedBuild: { ios: 10, android: null } } }))[0]).toContain('مقترح');
-    expect(appControlProblems(draft({ update: { minBuild: { ios: 12, android: null }, recommendedBuild: { ios: 14, android: null } } }))).toEqual([]);
+    const none = { ios: null, android: null, huawei: null };
+    expect(appControlProblems(draft({ update: { storeUrl: { ios: 'http://x', android: '', huawei: '' } } }))[0]).toContain('iOS');
+    expect(appControlProblems(draft({ update: { minBuild: { ...none, ios: 12 }, recommendedBuild: { ...none, ios: 10 } } }))[0]).toContain('مقترح');
+    expect(appControlProblems(draft({ update: { minBuild: { ...none, ios: 12 }, recommendedBuild: { ...none, ios: 14 } } }))).toEqual([]);
   });
 });
 
@@ -85,5 +86,73 @@ describe('maintenanceOff', () => {
     expect(active.enabled).toBe(true);
     expect(maintenanceOff({ enabled: false })).toBeNull();
     expect(maintenanceOff(null)).toBeNull();
+  });
+});
+
+const huaweiDraft = (huawei: Partial<{ publishedBuild: number | null; minBuild: number | null; recommendedBuild: number | null; storeUrl: string }>, features = DEFAULT_APP_CONTROL.update.features): AppControl => draft({
+  update: {
+    publishedBuild: { ...DEFAULT_APP_CONTROL.update.publishedBuild, huawei: huawei.publishedBuild ?? null },
+    minBuild: { ...DEFAULT_APP_CONTROL.update.minBuild, huawei: huawei.minBuild ?? null },
+    recommendedBuild: { ...DEFAULT_APP_CONTROL.update.recommendedBuild, huawei: huawei.recommendedBuild ?? null },
+    storeUrl: { ...DEFAULT_APP_CONTROL.update.storeUrl, huawei: huawei.storeUrl ?? '' },
+    features,
+  },
+});
+
+describe('Huawei in the update rules', () => {
+  it('a Huawei store address must be https; a recommended build below the forced one is pointless', () => {
+    expect(appControlProblems(huaweiDraft({ storeUrl: 'http://appgallery.huawei.com/app/C1' })).join(' ')).toContain('هواوي');
+    expect(appControlProblems(huaweiDraft({ storeUrl: 'https://appgallery.huawei.com/app/C1' }))).toEqual([]);
+    expect(appControlProblems(huaweiDraft({ minBuild: 9, recommendedBuild: 8 })).join(' ')).toContain('هواوي');
+    expect(appControlProblems(huaweiDraft({ minBuild: 9, recommendedBuild: 9 }))).toEqual([]);
+  });
+
+  it('a forced update for Huawei needs the published build registered first, and never above it', () => {
+    const saved = huaweiDraft({});
+    expect(minimumReleaseProblems(saved, huaweiDraft({ minBuild: 5 }))[0]).toContain('هواوي');
+    expect(minimumReleaseProblems(saved, huaweiDraft({ minBuild: 5, publishedBuild: 4 }))[0]).toContain('أعلى من آخر بيلد منشور');
+    expect(minimumReleaseProblems(saved, huaweiDraft({ minBuild: 5, publishedBuild: 5 }))).toEqual([]);
+    // the other platforms' published builds never stand in for Huawei's
+    const iosOnly = draft({ update: { publishedBuild: { ...DEFAULT_APP_CONTROL.update.publishedBuild, ios: 50, android: 50 }, minBuild: { ...DEFAULT_APP_CONTROL.update.minBuild, huawei: 5 } } });
+    expect(minimumReleaseProblems(saved, iosOnly)[0]).toContain('هواوي');
+  });
+
+  it('a forced update names a real AppGallery address only: look-alikes, other stores and plain http are refused', () => {
+    const saved = huaweiDraft({});
+    const withUrl = (storeUrl: string) => minimumReleaseProblems(saved, huaweiDraft({ minBuild: 5, publishedBuild: 5, storeUrl }));
+    expect(withUrl('https://appgallery.huawei.com/app/C100')).toEqual([]);
+    expect(withUrl('https://appgallery.cloud.huawei.com/app/C100')).toEqual([]);
+    for (const bad of [
+      'https://appgallery.huawei.com.evil.example/app/C1', 'https://evil-appgallery.huawei.com/app', 'https://huawei.com/app/C1',
+      'https://play.google.com/store/apps/details?id=x', 'https://apps.apple.com/app/id1', 'https://appgallery.huawei.com@evil.example/', 'not a url',
+    ]) {
+      expect(withUrl(bad).length, bad).toBe(1);
+    }
+    // Apple and Google keep their own single address
+    const ios = (storeUrl: string) => minimumReleaseProblems(draft({}), draft({ update: { publishedBuild: { ...DEFAULT_APP_CONTROL.update.publishedBuild, ios: 5 }, minBuild: { ...DEFAULT_APP_CONTROL.update.minBuild, ios: 5 }, storeUrl: { ...DEFAULT_APP_CONTROL.update.storeUrl, ios: storeUrl } } }));
+    expect(ios('https://apps.apple.com/app/id1')).toEqual([]);
+    expect(ios('https://appgallery.huawei.com/app/C1').length).toBe(1);
+  });
+
+  it('raising Huawei\'s minimum is listed like the other platforms', () => {
+    expect(raisesMinimum(huaweiDraft({}), huaweiDraft({ minBuild: 5 }))).toEqual([{ platform: 'huawei', label: 'هواوي', build: 5 }]);
+    expect(raisesMinimum(huaweiDraft({ minBuild: 5 }), huaweiDraft({ minBuild: 5 }))).toEqual([]);
+    expect(raisesMinimum(huaweiDraft({ minBuild: 5 }), huaweiDraft({ minBuild: 6 }))).toEqual([{ platform: 'huawei', label: 'هواوي', build: 6 }]);
+    expect(raisesMinimum(huaweiDraft({ minBuild: 5 }), huaweiDraft({}))).toEqual([]);
+  });
+});
+
+describe('huaweiFeaturesTurnedOn', () => {
+  const on = (iap: boolean, push: boolean) => huaweiDraft({}, { huaweiIap: iap, huaweiPush: push });
+  it('names only the switches this save turns ON', () => {
+    expect(huaweiFeaturesTurnedOn(on(false, false), on(false, false))).toEqual([]);
+    expect(huaweiFeaturesTurnedOn(on(false, false), on(true, false))).toEqual(['شراء الكتب الإلكترونية على هواوي']);
+    expect(huaweiFeaturesTurnedOn(on(false, false), on(false, true))).toEqual(['إشعارات هواوي']);
+    expect(huaweiFeaturesTurnedOn(on(false, false), on(true, true)).length).toBe(2);
+  });
+  it('a switch that was already on, or is being turned off, asks nothing', () => {
+    expect(huaweiFeaturesTurnedOn(on(true, true), on(true, true))).toEqual([]);
+    expect(huaweiFeaturesTurnedOn(on(true, true), on(false, false))).toEqual([]);
+    expect(huaweiFeaturesTurnedOn(on(true, false), on(true, true))).toEqual(['إشعارات هواوي']);
   });
 });

@@ -50,9 +50,10 @@ export default function AppUsageCard() {
         </div>
 
         {!isError && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1">
+          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-5 gap-3 flex-1">
             <Stat label="على أندرويد" value={usage?.android ?? 0} testId="app-usage-android" loading={isLoading} />
             <Stat label="على آيفون" value={usage?.ios ?? 0} testId="app-usage-ios" loading={isLoading} />
+            {(usage?.huawei ?? 0) > 0 && <Stat label="على هواوي" value={usage?.huawei ?? 0} testId="app-usage-huawei" loading={isLoading} />}
             <Stat label="نشطين آخر ٧ أيام" value={usage?.active7d ?? 0} testId="app-usage-active7" loading={isLoading} />
             <Stat label="جدد آخر ٣٠ يوم" value={usage?.new30d ?? 0} testId="app-usage-new30" loading={isLoading} />
           </div>
@@ -65,6 +66,12 @@ export default function AppUsageCard() {
           <span data-testid="app-usage-staff-android" data-value={usage.staffAndroid}>{usage.staffAndroid.toLocaleString()} على أندرويد</span>
           <span aria-hidden="true">·</span>
           <span data-testid="app-usage-staff-ios" data-value={usage.staffIos}>{usage.staffIos.toLocaleString()} على آيفون</span>
+          {usage.staffHuawei > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span data-testid="app-usage-staff-huawei" data-value={usage.staffHuawei}>{usage.staffHuawei.toLocaleString()} على هواوي</span>
+            </>
+          )}
           <span className="text-gray-400">(مش محسوبين في عدد العملاء)</span>
         </p>
       )}

@@ -2581,7 +2581,7 @@ export default function Books() {
                                     className="text-xs font-semibold text-purple-700 mb-2 flex items-center gap-1.5"
                                   >
                                     <Tag size={13} />
-                                    معرّف المنتج في App Store وGoogle Play
+                                    معرّف المنتج في App Store وGoogle Play وAppGallery
                                   </label>
                                   <input
                                     id={`iap-${v._key}`}

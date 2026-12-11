@@ -1,6 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
-import { refreshCatalogDependents } from '@/lib/catalogRefresh';
 import { toast } from 'sonner';
 import { useCountry } from '@/contexts/CountryContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -231,43 +230,6 @@ export function useCategories() {
       if (error) throw error;
       return (data ?? []) as Category[];
     },
-  });
-}
-
-export function useCreateCategory() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (input: { name: string; slug: string; description?: string }) => {
-      const { error } = await supabase.from('categories').insert({ ...input, name: input.name.trim() });
-      if (error) throw error;
-    },
-    onSuccess: () => { refreshCatalogDependents(qc); toast.success('تمت إضافة التصنيف'); },
-    onError: (e: Error) => toast.error(e.message),
-  });
-}
-
-export function useUpdateCategory() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, ...patch }: { id: string; name?: string; slug?: string; description?: string | null }) => {
-      const cleaned = patch.name === undefined ? patch : { ...patch, name: patch.name.trim() };
-      const { error } = await supabase.from('categories').update(cleaned).eq('id', id);
-      if (error) throw error;
-    },
-    onSuccess: () => { refreshCatalogDependents(qc); toast.success('تم تحديث التصنيف'); },
-    onError: (e: Error) => toast.error(e.message),
-  });
-}
-
-export function useDeleteCategory() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from('categories').delete().eq('id', id);
-      if (error) throw error;
-    },
-    onSuccess: () => { refreshCatalogDependents(qc); toast.success('تم حذف التصنيف'); },
-    onError: (e: Error) => toast.error(e.message),
   });
 }
 

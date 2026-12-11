@@ -195,20 +195,6 @@ export function useReorderNodeBooks() {
   });
 }
 
-export function useAddBookToNode() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ nodeId, productId, isPrimary, sortOrder }: { nodeId: string; productId: string; isPrimary: boolean; sortOrder: number }) => {
-      const { error } = await supabase
-        .from('product_nodes')
-        .insert({ node_id: nodeId, product_id: productId, is_primary: isPrimary, sort_order: sortOrder });
-      if (error) throw new Error(error.message);
-    },
-    onSuccess: () => refresh(qc),
-    onError: (e: Error) => toast.error(friendlyCatalogError(e.message)),
-  });
-}
-
 export function useRemoveBookFromNode() {
   const qc = useQueryClient();
   return useMutation({

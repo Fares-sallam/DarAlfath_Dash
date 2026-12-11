@@ -1225,18 +1225,6 @@ export async function uploadCoverImage(original: File, productId: string): Promi
   return data.publicUrl;
 }
 
-/* ── Upload ebook PDF ── */
-export async function uploadEbookFile(file: File, productId: string): Promise<string> {
-  const ext = file.name.split('.').pop();
-  const path = `ebooks/${productId}.${ext}`;
-  const { error } = await supabase.storage
-    .from('ebooks')
-    .upload(path, file, { upsert: true });
-
-  if (error) throw error;
-  return path;
-}
-
 /* ── Same upload, but reports real 0–100% progress ──────────────────────
  * The supabase-js storage client wraps `fetch`, which has no reliable
  * cross-browser upload-progress event — only XMLHttpRequest's

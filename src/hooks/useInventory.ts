@@ -342,19 +342,3 @@ export function useUpdateStock() {
   });
 }
 
-/* ── Fetch countries for inventory filter (allowed/active) ── */
-export function useInventoryCountries() {
-  const { allowedCountries } = useCountry();
-
-  return useQuery({
-    queryKey: ['inventory-countries', allowedCountries.map((c) => c.id).join(',')],
-    queryFn: async () => {
-      return allowedCountries.map((c) => ({
-        id: c.id,
-        name: c.name,
-        currency_symbol: c.currency_symbol,
-      }));
-    },
-    staleTime: 60_000,
-  });
-}

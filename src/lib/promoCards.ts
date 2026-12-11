@@ -50,8 +50,6 @@ export type ParsedLink =
   | { kind: 'book'; id: string }
   | { kind: 'custom'; path: string };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** A link the app will follow: a route inside it ("/book/…"), never an address outside it, never "//host". */
 export function isInternalLink(link: string | null | undefined): boolean {
   const s = (link ?? '').trim();
@@ -144,6 +142,3 @@ export function describeLink(link: string | null | undefined, names: { book?: st
     case 'custom': return parsed.path;
   }
 }
-
-/** True when a string looks like a record id, so the book chooser can say "not found" rather than show a bare id. */
-export const looksLikeId = (s: string) => UUID.test(s);

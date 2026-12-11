@@ -211,6 +211,8 @@ export default function Header({ onMenuToggle, title, subtitle }: HeaderProps) {
         {/* Mobile Menu */}
         <button
           onClick={onMenuToggle}
+          aria-label="فتح القائمة"
+          data-testid="menu-toggle"
           className="lg:hidden p-2 rounded-xl hover:bg-gray-100 transition-colors"
         >
           <Menu size={22} className="text-gray-600" />

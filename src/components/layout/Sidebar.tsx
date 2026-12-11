@@ -8,63 +8,44 @@ import { useUnreadExperienceCount } from '@/hooks/useExperienceSurvey';
 import { usePendingChangeRequestsCount } from '@/hooks/useOrderChangeRequests';
 import { useUnconfirmedOrdersCount } from '@/hooks/useOrders';
 import { ordersBadge } from '@/lib/ordersAttention';
-import type { AdminPermissions } from '@/contexts/AuthContext';
+import { isNavActive, navSections } from '@/lib/sidebarNav';
+import type { LucideIcon } from 'lucide-react';
 import {
   LayoutDashboard, Settings, BookOpen, ShoppingCart, Users, BookMarked,
   Tag, Package, BarChart3, Truck, ShieldCheck, ActivitySquare, LogOut, X, CreditCard,
   Image as ImageIcon, Youtube, Star, Megaphone, Link2, Lock, LockOpen,
   BookOpen as BookIcon, Palette, Smartphone } from 'lucide-react';
 
-/** The permission each entry needs; the lock beside it shows whether the signed-in person has it. */
-const NAV_PERMISSION: Record<string, keyof AdminPermissions | undefined> = {
-  'hero-slides': 'can_manage_home_media',
-  'intro-videos': 'can_manage_home_media',
-  'ads-strips': 'can_manage_appearance',
-  appearance: 'can_manage_appearance',
-  'app-control': 'can_manage_app_control',
-  'links-page': 'can_manage_links_page',
-  settings: 'can_manage_settings',
-  books: 'can_manage_products',
-  catalog: 'can_manage_catalog',
-  reviews: 'can_manage_products',
-  orders: 'can_manage_orders',
-  payments: 'can_manage_orders',
-  customers: 'can_manage_users',
-  coupons: 'can_manage_coupons',
-  inventory: 'can_manage_inventory',
-  analytics: 'can_view_analytics',
-  shipping: 'can_manage_shipping',
-  admins: 'can_manage_admins',
-  activity: 'can_view_activity_log',
-};
-
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-const navItems = [
-  { id: 'home', label: 'الرئيسية', icon: LayoutDashboard, path: '/', requiresAdmin: false },
-  { id: 'hero-slides', label: 'صور الصفحة الرئيسية', icon: ImageIcon, path: '/hero-slides', requiresAdmin: true },
-  { id: 'intro-videos', label: 'فيديوهات "من الدار"', icon: Youtube, path: '/intro-videos', requiresAdmin: true },
-  { id: 'ads-strips', label: 'إدارة الإعلانات والأشرطة', icon: Megaphone, path: '/ads-strips', requiresAdmin: true },
-  { id: 'links-page', label: 'إدارة الصفحة والروابط', icon: Link2, path: '/links-page', requiresAdmin: true },
-  { id: 'appearance', label: 'مظهر المتجر', icon: Palette, path: '/appearance', requiresAdmin: true },
-  { id: 'app-control', label: 'التحكم في التطبيق', icon: Smartphone, path: '/app-control', requiresAdmin: true },
-  { id: 'settings', label: 'الإعدادات', icon: Settings, path: '/settings', requiresAdmin: false },
-  { id: 'books', label: 'إدارة الكتب', icon: BookOpen, path: '/books', requiresAdmin: true },
-  { id: 'orders', label: 'إدارة الطلبات', icon: ShoppingCart, path: '/orders', requiresAdmin: true },
-  { id: 'payments', label: 'محاولات الدفع', icon: CreditCard, path: '/payments', requiresAdmin: true },
-  { id: 'customers', label: 'إدارة العملاء', icon: Users, path: '/customers', requiresAdmin: true },
-  { id: 'catalog', label: 'السلاسل والتصنيفات', icon: BookMarked, path: '/catalog', requiresAdmin: true },
-  { id: 'reviews', label: 'تقييمات العملاء', icon: Star, path: '/reviews', requiresAdmin: true },
-  { id: 'coupons', label: 'إدارة الكوبونات والخصم', icon: Tag, path: '/coupons', requiresAdmin: true },
-  { id: 'inventory', label: 'إدارة المخزون', icon: Package, path: '/inventory', requiresAdmin: true },
-  { id: 'analytics', label: 'لوحة التحليلات', icon: BarChart3, path: '/analytics', requiresAdmin: true },
-  { id: 'shipping', label: 'إدارة الشحن', icon: Truck, path: '/shipping', requiresAdmin: true },
-  { id: 'admins', label: 'إعدادات المشرفين', icon: ShieldCheck, path: '/admins', requiresAdmin: true },
-  { id: 'activity', label: 'سجل النشاط', icon: ActivitySquare, path: '/activity', requiresAdmin: true },
-];
+/** The icon of each entry, by id (what is in the menu and where lives in lib/sidebarNav). */
+const NAV_ICONS: Record<string, LucideIcon> = {
+  home: LayoutDashboard,
+  orders: ShoppingCart,
+  shipping: Truck,
+  customers: Users,
+  inventory: Package,
+  books: BookOpen,
+  catalog: BookMarked,
+  coupons: Tag,
+  payments: CreditCard,
+  reviews: Star,
+  'hero-slides': ImageIcon,
+  'intro-videos': Youtube,
+  'ads-strips': Megaphone,
+  'links-page': Link2,
+  appearance: Palette,
+  'app-control': Smartphone,
+  settings: Settings,
+  analytics: BarChart3,
+  admins: ShieldCheck,
+  activity: ActivitySquare,
+};
+
+const SECTIONS = navSections();
 
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const location = useLocation();
@@ -129,50 +110,64 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           </button>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4">
-          <p className="text-blue-200/50 text-xs font-semibold px-4 mb-2 tracking-wider">القائمة الرئيسية</p>
-          <ul className="space-y-0.5">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = location.pathname === item.path || (item.path !== '/' && location.pathname.startsWith(`${item.path}/`));
-              const needed = NAV_PERMISSION[item.id];
-              const unlocked = !needed || !!user?.isSystemOwner || !!user?.permissions?.[needed];
-              return (
-                <li key={item.id}>
-                  <Link
-                    to={item.path}
-                    onClick={onClose}
-                    className={`nav-item ${isActive ? 'nav-item-active' : 'nav-item-inactive'}`}
-                  >
-                    <Icon size={18} className={isActive ? 'text-white' : 'text-blue-200/70'} />
-                    <span className="flex-1 text-sm">{item.label}</span>
-                    {item.id === 'orders' && ordersAttention.total > 0 && (
-                      <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-[11px] font-bold text-gray-900 flex items-center justify-center" title={ordersAttention.title} data-testid="orders-badge">
-                        {ordersAttention.total}
-                      </span>
-                    )}
-                    {item.id === 'reviews' && pendingReviews > 0 && (
-                      <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-[11px] font-bold text-gray-900 flex items-center justify-center" title={[pendingBookReviews > 0 && `${pendingBookReviews} تعليق بانتظار المراجعة`, unreadExperience > 0 && `${unreadExperience} رد جديد على استبيان تقييم التجربة`].filter(Boolean).join(' · ')} data-testid="pending-reviews-badge">
-                        {pendingReviews}
-                      </span>
-                    )}
-                    <span
-                      data-testid={`nav-lock-${item.id}`}
-                      data-locked={unlocked ? 'false' : 'true'}
-                      title={unlocked ? 'مفتوحة لحسابك' : 'مغلقة: لا تملك صلاحية دخولها'}
-                      className={unlocked ? 'text-emerald-300' : 'text-red-300'}
-                    >
-                      {unlocked ? <LockOpen size={14} /> : <Lock size={14} />}
-                    </span>
-                    {item.requiresAdmin && (
-                      <span className="badge-admin text-[10px] px-1.5 py-0.5">مشرف</span>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+        {/* Navigation: «الرئيسية» alone, then «متجري» (running the shop) and «إدارة المتجر» (everything else) */}
+        <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="القائمة الرئيسية">
+          {SECTIONS.map(({ group, items }) => (
+            <div
+              key={group?.id ?? 'top'}
+              className={group ? 'mt-4 border-t border-white/10 pt-4' : ''}
+              data-testid={group ? `nav-group-${group.id}` : 'nav-top'}
+              role={group ? 'group' : undefined}
+              aria-labelledby={group ? `nav-group-title-${group.id}` : undefined}
+            >
+              {group && (
+                <p id={`nav-group-title-${group.id}`} className="mb-2 px-4 text-xs font-bold tracking-wider text-blue-100/70" data-testid="nav-group-title">
+                  {group.label}
+                </p>
+              )}
+              <ul className="space-y-0.5">
+                {items.map((item) => {
+                  const Icon = NAV_ICONS[item.id] ?? LayoutDashboard;
+                  const isActive = isNavActive(location.pathname, item.path);
+                  const needed = item.permission;
+                  const unlocked = !needed || !!user?.isSystemOwner || !!user?.permissions?.[needed];
+                  return (
+                    <li key={item.id}>
+                      <Link
+                        to={item.path}
+                        onClick={onClose}
+                        className={`nav-item ${isActive ? 'nav-item-active' : 'nav-item-inactive'}`}
+                      >
+                        <Icon size={18} className={isActive ? 'text-white' : 'text-blue-200/70'} />
+                        <span className="flex-1 text-sm">{item.label}</span>
+                        {item.id === 'orders' && ordersAttention.total > 0 && (
+                          <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-[11px] font-bold text-gray-900 flex items-center justify-center" title={ordersAttention.title} data-testid="orders-badge">
+                            {ordersAttention.total}
+                          </span>
+                        )}
+                        {item.id === 'reviews' && pendingReviews > 0 && (
+                          <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-[11px] font-bold text-gray-900 flex items-center justify-center" title={[pendingBookReviews > 0 && `${pendingBookReviews} تعليق بانتظار المراجعة`, unreadExperience > 0 && `${unreadExperience} رد جديد على استبيان تقييم التجربة`].filter(Boolean).join(' · ')} data-testid="pending-reviews-badge">
+                            {pendingReviews}
+                          </span>
+                        )}
+                        <span
+                          data-testid={`nav-lock-${item.id}`}
+                          data-locked={unlocked ? 'false' : 'true'}
+                          title={unlocked ? 'مفتوحة لحسابك' : 'مغلقة: لا تملك صلاحية دخولها'}
+                          className={unlocked ? 'text-emerald-300' : 'text-red-300'}
+                        >
+                          {unlocked ? <LockOpen size={14} /> : <Lock size={14} />}
+                        </span>
+                        {item.requiresAdmin && (
+                          <span className="badge-admin text-[10px] px-1.5 py-0.5">مشرف</span>
+                        )}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </nav>
 
         {/* Logout */}

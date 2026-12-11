@@ -6,6 +6,8 @@ import { STOREFRONT_URL } from '@/lib/storefront';
 import { usePendingReviewsCount } from '@/hooks/useReviews';
 import { useUnreadExperienceCount } from '@/hooks/useExperienceSurvey';
 import { usePendingChangeRequestsCount } from '@/hooks/useOrderChangeRequests';
+import { useUnconfirmedOrdersCount } from '@/hooks/useOrders';
+import { ordersBadge } from '@/lib/ordersAttention';
 import type { AdminPermissions } from '@/contexts/AuthContext';
 import {
   LayoutDashboard, Settings, BookOpen, ShoppingCart, Users, BookMarked,
@@ -73,6 +75,9 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   // The number beside «تقييمات العملاء»: comments waiting for approval plus survey answers not opened yet.
   const pendingReviews = pendingBookReviews + unreadExperience;
   const { data: pendingChanges = 0 } = usePendingChangeRequestsCount();
+  const { data: unconfirmedOrders = 0 } = useUnconfirmedOrdersCount();
+  // The number beside «إدارة الطلبات»: orders not confirmed yet plus edit requests nobody answered. Each leaves it on its own.
+  const ordersAttention = ordersBadge(unconfirmedOrders, pendingChanges);
   const { logoUrl } = useLogo();
 
   const handleLogout = async () => {
@@ -142,9 +147,9 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                   >
                     <Icon size={18} className={isActive ? 'text-white' : 'text-blue-200/70'} />
                     <span className="flex-1 text-sm">{item.label}</span>
-                    {item.id === 'orders' && pendingChanges > 0 && (
-                      <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-[11px] font-bold text-gray-900 flex items-center justify-center" title={`${pendingChanges} طلب تعديل بانتظار ردّك`} data-testid="pending-changes-badge">
-                        {pendingChanges}
+                    {item.id === 'orders' && ordersAttention.total > 0 && (
+                      <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-[11px] font-bold text-gray-900 flex items-center justify-center" title={ordersAttention.title} data-testid="orders-badge">
+                        {ordersAttention.total}
                       </span>
                     )}
                     {item.id === 'reviews' && pendingReviews > 0 && (

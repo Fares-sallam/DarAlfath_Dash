@@ -84,6 +84,21 @@ export function useOrderChangeRequests() {
 
 /** How many requests wait for an answer (the number on the sidebar). */
 export function usePendingChangeRequestsCount() {
+  const queryClient = useQueryClient();
+  // A new request, or an answer to one, changes the number at once from any page (the menu is always on screen).
+  // Unique channel name per mount, see useUnconfirmedOrdersCount.
+  useEffect(() => {
+    const channel = supabase
+      .channel(`sidebar-change-requests-attention-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'order_change_requests' }, () => {
+        void queryClient.invalidateQueries({ queryKey: CHANGE_REQUESTS_PENDING_KEY });
+      })
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [queryClient]);
+
   return useQuery({
     queryKey: CHANGE_REQUESTS_PENDING_KEY,
     queryFn: async (): Promise<number> => {

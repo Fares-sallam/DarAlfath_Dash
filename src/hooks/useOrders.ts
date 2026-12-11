@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { useCountry } from '@/contexts/CountryContext';
 import { notifyOrderStatusChange, getCurrentOrderStatus } from '@/lib/orderStatusEmail';
 import { countryScopeFilter } from '@/lib/ebookOrders';
+import { UNCONFIRMED_STATUSES, countsAsNewOrder, type AttentionOrderRow } from '@/lib/ordersAttention';
 
 /* ── Types ── */
 export interface OrderItem {
@@ -117,6 +118,44 @@ function buildDateToIso(date?: string) {
   const to = new Date(date);
   to.setHours(23, 59, 59, 999);
   return to.toISOString();
+}
+
+/**
+ * Orders nobody has confirmed yet («جديد» / «قيد المراجعة»), all countries: the number beside «إدارة الطلبات».
+ * Counted from each order's status as it is now, so it drops by itself when an order is confirmed, shipped, cancelled...
+ * The key starts with 'orders', so changing a status on the orders page refreshes it at once; otherwise it re-reads every minute.
+ * A failed read shows nothing rather than a wrong number.
+ */
+export function useUnconfirmedOrdersCount() {
+  const qc = useQueryClient();
+  // A new order (or one that moved on) changes the number at once, from any page, not only when the orders page is open.
+  // The channel name is unique per mount: removing a channel is asynchronous, so a menu that mounts again right away would
+  // otherwise get the old, already-subscribed channel back and fail to add its listener (a blank page).
+  useEffect(() => {
+    const channel = supabase
+      .channel(`sidebar-orders-attention-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
+        void qc.invalidateQueries({ queryKey: ['orders', 'unconfirmed-count'] });
+      })
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [qc]);
+
+  return useQuery({
+    queryKey: ['orders', 'unconfirmed-count'],
+    queryFn: async (): Promise<number> => {
+      const { data, error } = await supabase
+        .from('orders')
+        .select('id, payment_status, payment_methods(provider)')
+        .in('status', [...UNCONFIRMED_STATUSES])
+        .limit(1000);
+      if (error || !Array.isArray(data)) return 0;
+      return (data as unknown as AttentionOrderRow[]).filter(countsAsNewOrder).length;
+    },
+    refetchInterval: 60_000,
+  });
 }
 
 /* ── Fetch orders (country-aware) ── */

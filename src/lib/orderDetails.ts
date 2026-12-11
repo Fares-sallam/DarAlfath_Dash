@@ -116,6 +116,8 @@ export interface MoneySummary {
   /** The coupon / order discount. */
   discount: number;
   total: number;
+  /** What the books cost after every discount, without shipping: the charged total minus shipping (never below zero). */
+  beforeShipping: number;
   paid: number;
   remaining: number;
 }
@@ -142,6 +144,7 @@ export function moneySummary(o: MoneyInput): MoneySummary {
     shipping: num(o.shipping_cost),
     discount: num(o.discount_amount),
     total,
+    beforeShipping: Math.max(0, Math.round((total - num(o.shipping_cost)) * 100) / 100),
     paid,
     remaining,
   };

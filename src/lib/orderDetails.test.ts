@@ -123,7 +123,26 @@ describe('moneySummary', () => {
 
   it('missing or broken numbers do not make NaN', () => {
     const m = moneySummary({ total_price: Number.NaN, shipping_cost: undefined as unknown as number, discount_amount: null as unknown as number, order_items: null });
-    expect(m).toEqual({ subtotal: 0, units: 0, shipping: 0, discount: 0, total: 0, paid: 0, remaining: 0 });
+    expect(m).toEqual({ subtotal: 0, units: 0, shipping: 0, discount: 0, total: 0, beforeShipping: 0, paid: 0, remaining: 0 });
+  });
+
+  it('the total without shipping is the charged total minus shipping, to the piastre, never below zero', () => {
+    expect(moneySummary({ ...base, order_items: items }).beforeShipping).toBe(306);                       // 431 - 125
+    expect(moneySummary({ total_price: 504, shipping_cost: 130, discount_amount: 0 }).beforeShipping).toBe(374);
+    expect(moneySummary({ total_price: 1.1, shipping_cost: 1, discount_amount: 0 }).beforeShipping).toBe(0.1);           // 0.10000000000000009 in floats
+    expect(moneySummary({ total_price: 0.3, shipping_cost: 0.1, discount_amount: 0 }).beforeShipping).toBe(0.2);         // 0.19999999999999998 in floats
+    expect(moneySummary({ total_price: 374, shipping_cost: 0, discount_amount: 0 }).beforeShipping).toBe(374);          // free shipping
+    expect(moneySummary({ total_price: 0, shipping_cost: 130, discount_amount: 0 }).beforeShipping).toBe(0);            // a free order never shows a negative
+    expect(moneySummary({ total_price: 50, shipping_cost: 130, discount_amount: 0 }).beforeShipping).toBe(0);
+    expect(moneySummary({ total_price: 504, shipping_cost: Number.NaN, discount_amount: 0 }).beforeShipping).toBe(504);
+    expect(moneySummary({ total_price: Number.POSITIVE_INFINITY, shipping_cost: 10, discount_amount: 0 }).beforeShipping).toBe(0);
+  });
+
+  it('it never depends on the discount, the paid state or a cancelled order', () => {
+    const a = moneySummary({ total_price: 504, shipping_cost: 130, discount_amount: 0, payment_status: 'معلق' });
+    const b = moneySummary({ total_price: 504, shipping_cost: 130, discount_amount: 66, payment_status: 'مدفوع', status: 'ملغي' });
+    expect(a.beforeShipping).toBe(374);
+    expect(b.beforeShipping).toBe(374);
   });
 
   it('decimal prices are rounded to the piastre', () => {

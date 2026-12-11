@@ -531,6 +531,10 @@ export default function OrderDetailsView({ orderId, onClose }: Props) {
                       <dd className="flex-shrink-0 text-red-500" data-testid="money-discount-amount">- {fmtMoney(g.amount)} {currency}</dd>
                     </div>
                   ))}
+                  <div className="flex justify-between border-t border-dashed border-gray-100 pt-1.5 font-semibold text-gray-800">
+                    <dt>الإجمالي بدون الشحن</dt>
+                    <dd data-testid="money-total-before-shipping">{fmtMoney(money.beforeShipping)} {currency}</dd>
+                  </div>
                   <div className="flex justify-between">
                     <dt>الشحن {addr?.governorate && <span className="text-xs text-gray-400">({addr.governorate})</span>}{disc?.freeShippingCoupon && <span className="text-xs text-emerald-600" data-testid="money-free-shipping"> — شحن مجاني بكوبون{order.coupons?.code ? ` «${order.coupons.code}»` : ''}</span>}</dt>
                     <dd data-testid="money-shipping">{money.shipping.toLocaleString()} {currency}</dd>

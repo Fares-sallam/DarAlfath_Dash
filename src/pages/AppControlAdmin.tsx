@@ -300,8 +300,8 @@ export default function AppControlAdmin() {
                 <div>
                   <div className="text-sm font-bold text-amber-900">مفاتيح نسخة هواوي (AppGallery)</div>
                   <p className="text-[11px] text-amber-800 leading-relaxed">
-                    الاتنين مقفولين افتراضيًا. <strong>ما تفتحهمش قبل ما حد يجرّب على موبايل هواوي حقيقي</strong> ويتأكد إن الشراء بيكمّل والإشعار بيوصل،
-                    وقبل ما يتطبق ملف SQL بتاع هواوي وتتنشر الدوال وتتضاف أسرار HUAWEI على السيرفر. لما تقفلهم النسخة بترجع تتصرف زي ما كانت من غير بناء جديد.
+                    التلاتة مقفولين افتراضيًا. <strong>ما تفتحهمش قبل ما حد يجرّب على موبايل هواوي حقيقي</strong> ويتأكد إن الشراء بيكمّل والإشعار بيوصل والدخول بحساب HUAWEI ID بيفتح الحساب،
+                    وقبل ما يتطبق ملف SQL بتاع هواوي (والدخول السريع ليه ملف SQL لوحده) وتتنشر الدوال وتتضاف أسرار HUAWEI على السيرفر. لما تقفلهم النسخة بترجع تتصرف زي ما كانت من غير بناء جديد.
                   </p>
                 </div>
                 <SwitchRow
@@ -317,6 +317,13 @@ export default function AppControlAdmin() {
                   checked={u.features.huaweiPush}
                   onChange={(huaweiPush) => patchU({ features: { ...u.features, huaweiPush } })}
                   label="تشغيل إشعارات هواوي"
+                />
+                <SwitchRow
+                  title="الدخول السريع بحساب HUAWEI ID"
+                  hint="مقفول: زرار «المتابعة عبر HUAWEI ID» مش بيظهر في شاشة الدخول، والدالة بتاعته بترفض أي طلب. الدخول بالبريد وكلمة المرور شغّال دايمًا"
+                  checked={u.features.huaweiLogin}
+                  onChange={(huaweiLogin) => patchU({ features: { ...u.features, huaweiLogin } })}
+                  label="تشغيل الدخول بحساب HUAWEI ID"
                 />
               </div>
             </Section>

@@ -143,16 +143,21 @@ describe('Huawei in the update rules', () => {
 });
 
 describe('huaweiFeaturesTurnedOn', () => {
-  const on = (iap: boolean, push: boolean) => huaweiDraft({}, { huaweiIap: iap, huaweiPush: push });
+  const on = (iap: boolean, push: boolean, login = false) => huaweiDraft({}, { huaweiIap: iap, huaweiPush: push, huaweiLogin: login });
   it('names only the switches this save turns ON', () => {
     expect(huaweiFeaturesTurnedOn(on(false, false), on(false, false))).toEqual([]);
     expect(huaweiFeaturesTurnedOn(on(false, false), on(true, false))).toEqual(['شراء الكتب الإلكترونية على هواوي']);
     expect(huaweiFeaturesTurnedOn(on(false, false), on(false, true))).toEqual(['إشعارات هواوي']);
     expect(huaweiFeaturesTurnedOn(on(false, false), on(true, true)).length).toBe(2);
+    expect(huaweiFeaturesTurnedOn(on(false, false), on(false, false, true))).toEqual(['الدخول السريع بحساب HUAWEI ID']);
+    expect(huaweiFeaturesTurnedOn(on(false, false), on(true, true, true)).length).toBe(3);
   });
   it('a switch that was already on, or is being turned off, asks nothing', () => {
     expect(huaweiFeaturesTurnedOn(on(true, true), on(true, true))).toEqual([]);
     expect(huaweiFeaturesTurnedOn(on(true, true), on(false, false))).toEqual([]);
     expect(huaweiFeaturesTurnedOn(on(true, false), on(true, true))).toEqual(['إشعارات هواوي']);
+    expect(huaweiFeaturesTurnedOn(on(true, true, true), on(true, true, true))).toEqual([]);
+    expect(huaweiFeaturesTurnedOn(on(true, true, true), on(true, true, false))).toEqual([]);
+    expect(huaweiFeaturesTurnedOn(on(true, true, false), on(true, true, true))).toEqual(['الدخول السريع بحساب HUAWEI ID']);
   });
 });

@@ -159,7 +159,7 @@ describe('Huawei is the third platform', () => {
         minBuild: { ios: 12, android: 17, huawei: 5 },
         recommendedBuild: { huawei: 9 },
         storeUrl: { huawei: 'https://appgallery.huawei.com/app/C1', android: 'https://play.google.com/store/apps/details?id=x' },
-        features: { huaweiIap: true, huaweiPush: 'true' },
+        features: { huaweiIap: true, huaweiPush: 'true', huaweiLogin: 1 },
       },
     }).update;
     expect(updateState(rule, 'huawei', 4)).toBe('required');
@@ -168,14 +168,14 @@ describe('Huawei is the third platform', () => {
     // the other platforms' rules do not leak into Huawei, and Huawei's do not leak into them
     expect(updateState(resolveAppControl({ update_policy: { minBuild: { android: 17 } } }).update, 'huawei', 1)).toBe('none');
     expect(updateState(resolveAppControl({ update_policy: { minBuild: { huawei: 5 } } }).update, 'android', 1)).toBe('none');
-    expect(rule.features).toEqual({ huaweiIap: true, huaweiPush: false });
+    expect(rule.features).toEqual({ huaweiIap: true, huaweiPush: false, huaweiLogin: false });
     expect(storeLinkFor(rule, 'huawei', { ios: 'a', android: 'b' })).toBe('https://appgallery.huawei.com/app/C1');
   });
 
-  it('with nothing saved both switches are off and no store address is made up', () => {
+  it('with nothing saved all three switches are off and no store address is made up', () => {
     for (const raw of [null, {}, { update_policy: {} }, { update_policy: { features: null } }, { update_policy: { features: [] } }, { update_policy: { features: 'on' } }]) {
       const update = resolveAppControl(raw).update;
-      expect(update.features).toEqual({ huaweiIap: false, huaweiPush: false });
+      expect(update.features).toEqual({ huaweiIap: false, huaweiPush: false, huaweiLogin: false });
       expect(storeLinkFor(update, 'huawei', { ios: 'a', android: 'b' })).toBe('');
     }
     expect(storeLinkFor(DEFAULT_APP_CONTROL.update, 'web', { ios: 'a', android: 'b', huawei: 'c' })).toBe('');
@@ -195,14 +195,14 @@ describe('Huawei is the third platform', () => {
     const control = resolveAppControl({
       update_policy: {
         publishedBuild: { huawei: 12 }, minBuild: { huawei: 10 }, recommendedBuild: { huawei: 11 },
-        storeUrl: { huawei: 'https://appgallery.huawei.com/app/C100' }, features: { huaweiIap: true, huaweiPush: true },
+        storeUrl: { huawei: 'https://appgallery.huawei.com/app/C100' }, features: { huaweiIap: true, huaweiPush: true, huaweiLogin: true },
       },
       popup: { enabled: true, campaign: 'camp0002', title: 'ترحيب', platform: 'huawei' },
     });
     const row = appControlToRow(control);
     const back = resolveAppControl(row);
     expect(back).toEqual(control);
-    expect(row.update_policy.features).toEqual({ huaweiIap: true, huaweiPush: true });
+    expect(row.update_policy.features).toEqual({ huaweiIap: true, huaweiPush: true, huaweiLogin: true });
     expect(row.update_policy.minBuild.huawei).toBe(10);
     expect(row.popup.platform).toBe('huawei');
   });

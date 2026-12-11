@@ -30,13 +30,15 @@ export interface PlatformBuilds {
 }
 
 /**
- * What is switched on for Huawei phones. Both are OFF until the owner turns them on in the dashboard, because HUAWEI's
- * purchase and notification services can only be proven on a real Huawei phone: until then the Huawei app simply hides the
- * e-book buy button and does not ask HUAWEI for a notification address. Nothing here affects the iPhone or Google Play apps.
+ * What is switched on for Huawei phones. All three are OFF until the owner turns them on in the dashboard, because HUAWEI's
+ * purchase, notification and account services can only be proven on a real Huawei phone: until then the Huawei app simply hides the
+ * e-book buy button, does not ask HUAWEI for a notification address and shows no «HUAWEI ID» sign-in button. Nothing here affects
+ * the iPhone or Google Play apps.
  */
 export interface HuaweiFeatures {
   huaweiIap: boolean;
   huaweiPush: boolean;
+  huaweiLogin: boolean;
 }
 
 export interface UpdateSettings {
@@ -110,7 +112,7 @@ export const DEFAULT_APP_CONTROL: AppControl = {
     message: '',
     messageEn: '',
     storeUrl: { ios: '', android: '', huawei: '' },
-    features: { huaweiIap: false, huaweiPush: false },
+    features: { huaweiIap: false, huaweiPush: false, huaweiLogin: false },
   },
   popup: {
     enabled: false,
@@ -200,7 +202,7 @@ function pickBuilds(raw: unknown): PlatformBuilds {
 /** A switch is on only when it is exactly `true`: a missing, misspelt or string value means «off». */
 function pickFeatures(raw: unknown): HuaweiFeatures {
   const r = isObject(raw) ? raw : {};
-  return { huaweiIap: r.huaweiIap === true, huaweiPush: r.huaweiPush === true };
+  return { huaweiIap: r.huaweiIap === true, huaweiPush: r.huaweiPush === true, huaweiLogin: r.huaweiLogin === true };
 }
 
 /** What is saved, made complete and safe: anything missing or odd means «not switched on». */

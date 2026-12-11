@@ -60,6 +60,7 @@ export function huaweiFeaturesTurnedOn(saved: AppControl, draft: AppControl): st
   const out: string[] = [];
   if (draft.update.features.huaweiIap && !saved.update.features.huaweiIap) out.push('شراء الكتب الإلكترونية على هواوي');
   if (draft.update.features.huaweiPush && !saved.update.features.huaweiPush) out.push('إشعارات هواوي');
+  if (draft.update.features.huaweiLogin && !saved.update.features.huaweiLogin) out.push('الدخول السريع بحساب HUAWEI ID');
   return out;
 }
 

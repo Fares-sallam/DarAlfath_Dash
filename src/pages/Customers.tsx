@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Layout from '@/components/layout/Layout';
 import ReportDownloadButton from '@/components/reports/ReportDownloadButton';
 import AppUsageCard from '@/components/features/AppUsageCard';
@@ -14,7 +15,7 @@ import {
 } from '@/lib/listFilters';
 import {
   Search, Ban, Eye, X, ShoppingBag, Phone,
-  Mail, MapPin, Calendar, DollarSign, Users, UserCheck, UserX,
+  Mail, MapPin, Calendar, Users, UserCheck, UserX,
   TrendingUp, Loader2, AlertCircle, RefreshCw, Edit, Check,
   BookOpen, Package, Globe2
 } from 'lucide-react';
@@ -26,6 +27,7 @@ import {
 } from '@/hooks/useCustomers';
 import { useCountry } from '@/contexts/CountryContext';
 import { ROW_OPEN_CLASS, rowOpenProps } from '@/lib/rowOpen';
+import { findLinkedCustomer } from '@/lib/orderDetails';
 
 /* ── Config ── */
 /** أدوار داخلية — تظهر في القائمة (فقد يشترون فعلاً) لكن مع وسم يميّزها. */
@@ -355,6 +357,26 @@ export default function Customers() {
   const [filterStatus, setFilterStatus] = useState('الكل');
   const [sortBy, setSortBy] = useState<'latest' | 'spent' | 'orders'>('latest');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+
+  // The order page links here (?customer=<key>&order=<id>): open that buyer's file, then drop the address so Back returns to the order.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkHandled = useRef(false);
+  useEffect(() => {
+    const key = searchParams.get('customer');
+    const orderId = searchParams.get('order');
+    if (!key && !orderId) { linkHandled.current = false; return; }
+    if (linkHandled.current || isLoading) return;
+    linkHandled.current = true;
+    const found = isError ? null : findLinkedCustomer(customers, key, orderId);
+    if (found) setSelectedCustomer(found);
+    else toast.info(isError ? 'تعذّر تحميل العملاء. افتح ملف العميل من القايمة.' : 'ملف العميل ده مش ظاهر في الدولة المختارة دلوقتي.');
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('customer');
+      next.delete('order');
+      return next;
+    }, { replace: true });
+  }, [searchParams, customers, isLoading, isError, setSearchParams]);
 
   const filtered = customers
     .filter((c) => {

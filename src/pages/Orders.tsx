@@ -4,7 +4,6 @@ import Layout from '@/components/layout/Layout';
 import ReportDownloadButton from '@/components/reports/ReportDownloadButton';
 import { WhatsAppButton } from '@/components/contact/ContactActions';
 import { printOrderInvoice } from '@/lib/invoiceActions';
-import { printInvoice } from '@/lib/invoice';
 import { ROW_OPEN_CLASS, rowOpenProps } from '@/lib/rowOpen';
 import { ORDERS_REPORT_GROUPS } from '@/lib/reports/reportColumns';
 import { buildOrdersReport } from '@/lib/reports/builders/orders';
@@ -12,24 +11,23 @@ import { fmtDateOnlyIso } from '@/lib/reports/format';
 import type { ReportOrder } from '@/lib/reports/data';
 import { isEbookOrder, summarizeEbookOrders } from '@/lib/ebookOrders';
 import OrderApprovals from '@/components/orders/OrderApprovals';
+import OrderDetailsView from '@/components/orders/OrderDetailsView';
 import { usePendingChangeRequestsCount } from '@/hooks/useOrderChangeRequests';
 import {
   Search, Eye, Printer, Truck, X,
-  Package, MapPin, CreditCard, Calendar, ChevronDown, Loader2,
-  AlertCircle, RefreshCw, BookOpen, Phone, Hash, Check,
-  ChevronUp, User, FileText, DollarSign, Scale, Tablet, FileCheck2
+  Package, MapPin, Calendar, ChevronDown, Loader2,
+  AlertCircle, RefreshCw, Hash, ChevronUp, Tablet, FileCheck2
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  useOrders, useOrderDetail, useUpdateOrder, useShippingCompanies,
-  type Order, type OrderFilters,
+  useOrders,
+  type OrderFilters,
 } from '@/hooks/useOrders';
 import { useCountry } from '@/contexts/CountryContext';
 
 /* ── Status config ── */
 const ALL_STATUSES = ['جديد', 'قيد المراجعة', 'تم التأكيد', 'جاري الشحن', 'تم التوصيل', 'ملغي', 'مرتجع'] as const;
-type OrderStatus = typeof ALL_STATUSES[number];
 
 const statusConfig: Record<string, { cls: string; dot: string; ring: string }> = {
   'جديد':          { cls: 'bg-cyan-100 text-cyan-700',    dot: 'bg-cyan-500',    ring: 'ring-cyan-300' },
@@ -60,488 +58,6 @@ function formatDateTime(iso: string) {
 }
 
 /* ════════════════════════════════════════════════════════════ */
-/* ── Order Detail Modal ── */
-/* ════════════════════════════════════════════════════════════ */
-interface DetailModalProps {
-  orderId: string;
-  onClose: () => void;
-}
-
-function OrderDetailModal({ orderId, onClose }: DetailModalProps) {
-  const { currencySymbol: selectedCurrencySymbol } = useCountry();
-  const { data: order, isLoading } = useOrderDetail(orderId);
-  const { data: shippingCos = [] } = useShippingCompanies();
-  const updateMutation = useUpdateOrder();
-
-  const [localStatus, setLocalStatus] = useState<string>('');
-  const [localPayStatus, setLocalPayStatus] = useState<string>('');
-  const [trackingNum, setTrackingNum] = useState('');
-  const [shippingCoId, setShippingCoId] = useState('');
-  const [notes, setNotes] = useState('');
-  const [invoiceNo, setInvoiceNo] = useState('');
-  const [initialized, setInitialized] = useState(false);
-
-  if (order && !initialized) {
-    setLocalStatus(order.status);
-    setLocalPayStatus(order.payment_status);
-    setTrackingNum(order.tracking_number ?? '');
-    setShippingCoId(order.shipping_company_id ?? '');
-    setNotes(order.notes ?? '');
-    setInvoiceNo(order.invoice_number ?? '');
-    setInitialized(true);
-  }
-
-  const currency = order?.countries?.currency_symbol ?? selectedCurrencySymbol ?? 'ج.م';
-  const invoiceChanged = !!order && invoiceNo.trim() !== (order.invoice_number ?? '').trim();
-
-  const handleSave = async () => {
-    if (!order) return;
-    await updateMutation.mutateAsync({
-      id: order.id,
-      status: localStatus,
-      payment_status: localPayStatus,
-      tracking_number: trackingNum || undefined,
-      shipping_company_id: shippingCoId || null,
-      // only when the staff changed them: the customer can change the delivery notes himself, and a window opened earlier must not put back the old ones
-      ...(notes !== (order.notes ?? '') ? { notes: notes || undefined } : {}),
-      // only when it was changed: empty clears it (the invoice then shows the order number)
-      ...(invoiceChanged ? { invoice_number: invoiceNo.trim() || null } : {}),
-    });
-    onClose();
-  };
-
-  // Printing from this window prints what is typed: a changed invoice number is saved first (so the same number comes out on every
-  // later print, from here or from the lists), and nothing prints if it cannot be saved (a number already used on another invoice).
-  const handlePrint = async () => {
-    if (!order) return;
-    const typed = invoiceNo.trim();
-    if (invoiceChanged) {
-      try {
-        await updateMutation.mutateAsync({ id: order.id, invoice_number: typed || null });
-      } catch {
-        return;
-      }
-    }
-    await printInvoice({ ...order, invoice_number: typed || null });
-  };
-
-  const addr = order?.shipping_address;
-  const customerName = order?.profiles?.full_name ?? addr?.name ?? 'زائر';
-  const customerPhone = addr?.phone ?? order?.profiles?.phone ?? '';
-
-  return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center p-4 overflow-y-auto" dir="rtl">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl my-6">
-        <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100">
-          <div>
-            <h2 className="font-bold text-gray-800 text-lg flex items-center gap-2">
-              <FileText size={16} className="text-blue-700" />
-              تفاصيل الطلب
-            </h2>
-            <p className="text-xs text-blue-600 font-bold font-mono mt-0.5">{orderId}</p>
-            {order?.customer_edited_at && (
-              <p className="text-[11px] font-bold text-blue-700 mt-1" data-testid="order-edited-note">
-                العميل عدّل الطلب بنفسه ({formatDateTime(order.customer_edited_at)})، راجع الكتب والعنوان قبل التجهيز
-              </p>
-            )}
-          </div>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-gray-100 text-gray-400">
-            <X size={20} />
-          </button>
-        </div>
-
-        {isLoading && (
-          <div className="flex items-center justify-center py-20 gap-3 text-gray-400">
-            <Loader2 size={24} className="animate-spin" />
-            <span>جارٍ تحميل التفاصيل...</span>
-          </div>
-        )}
-
-        {order && (
-          <div className="p-6 space-y-5">
-            <div className="flex items-start gap-4 bg-gradient-to-l from-blue-50 to-indigo-50 rounded-2xl p-4">
-              {order.profiles?.avatar_url ? (
-                <img
-                  src={order.profiles.avatar_url}
-                  alt={customerName}
-                  className="w-12 h-12 rounded-2xl object-cover border-4 border-white shadow-sm flex-shrink-0"
-                />
-              ) : (
-                <div className="w-12 h-12 rounded-2xl bg-blue-200 border-4 border-white shadow-sm flex items-center justify-center flex-shrink-0">
-                  <span className="text-blue-800 text-lg font-black">{customerName.charAt(0)}</span>
-                </div>
-              )}
-
-              <div className="flex-1 min-w-0">
-                <p className="font-bold text-gray-800 flex items-center gap-2">
-                  {customerName}
-                  {order && !order.user_id && (
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-700">زائر (من غير حساب)</span>
-                  )}
-                </p>
-                {customerPhone && (
-                  <p className="text-sm text-gray-500 flex items-center gap-1 mt-0.5" dir="ltr">
-                    <Phone size={12} />
-                    {customerPhone}
-                  </p>
-                )}
-                {(addr?.governorate || addr?.city) && (
-                  <p className="text-sm text-gray-500 flex items-center gap-1 mt-0.5">
-                    <MapPin size={12} />
-                    {[addr?.governorate, addr?.city].filter(Boolean).join(' — ')}
-                  </p>
-                )}
-                {addr?.street && (
-                  <p className="text-xs text-gray-400 mt-0.5">
-                    {[addr.street, addr.building, addr.floor ? `طابق ${addr.floor}` : '', addr.apartment ? `شقة ${addr.apartment}` : '']
-                      .filter(Boolean)
-                      .join('، ')}
-                  </p>
-                )}
-              </div>
-
-              <WhatsAppButton
-                phone={order.shipping_address?.phone ?? order.profiles?.phone}
-                name={customerName}
-                countryName={order.countries?.name}
-                text={`مرحبًا ${customerName}، معاك دار الفتح بخصوص طلبك رقم ${order.id}.`}
-                variant="pill"
-              />
-            </div>
-
-            <div>
-              <h3 className="text-sm font-bold text-gray-700 mb-3 flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2">
-                  <Package size={14} className="text-indigo-600" />
-                  عناصر الطلب ({order.order_items?.length ?? 0})
-                </span>
-                {(() => {
-                  const physicalItems = (order.order_items ?? []).filter((it) => !it.is_digital);
-                  const totalWeight = physicalItems.reduce(
-                    (sum, it) => sum + (it.product_variants?.weight_kg ?? 0) * it.quantity,
-                    0
-                  );
-                  if (physicalItems.length < 2 || totalWeight <= 0) return null;
-                  return (
-                    <span className="flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 px-2 py-1 rounded-lg">
-                      <Scale size={12} />
-                      إجمالي الوزن: {totalWeight.toLocaleString('ar-EG', { maximumFractionDigits: 2 })} كجم
-                    </span>
-                  );
-                })()}
-              </h3>
-
-              <div className="space-y-2 max-h-56 overflow-y-auto">
-                {(order.order_items ?? []).map((item) => {
-                  const subtotal = (item.price_per_item - item.discount_per_item) * item.quantity;
-                  const itemWeight = item.product_variants?.weight_kg;
-
-                  return (
-                    <div key={item.id} className="flex items-center gap-3 bg-gray-50 rounded-xl px-4 py-2.5">
-                      {item.products?.cover_url ? (
-                        <img
-                          src={item.products.cover_url}
-                          alt={item.products?.title}
-                          className="w-9 h-12 rounded-lg object-cover flex-shrink-0 shadow-sm"
-                        />
-                      ) : (
-                        <div className="w-9 h-12 rounded-lg bg-gray-200 flex items-center justify-center flex-shrink-0">
-                          <BookOpen size={12} className="text-gray-400" />
-                        </div>
-                      )}
-
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold text-gray-800 truncate">
-                          {item.products?.title ?? 'منتج محذوف'}
-                        </p>
-
-                        <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                          {item.product_variants?.variant_name && (
-                            <span className="text-xs text-blue-600 font-semibold">
-                              {item.product_variants.variant_name}
-                            </span>
-                          )}
-
-                          <span className="text-xs text-gray-400" data-testid="order-item-price">
-                            {item.price_per_item === 0
-                              ? `الكمية: ${item.quantity} — مجانًا (عرض)`
-                              : `الكمية: ${item.quantity} × ${item.price_per_item.toLocaleString()} ${currency}`}
-                          </span>
-
-                          {item.discount_per_item > 0 && (
-                            <span className="text-xs text-red-500">
-                              خصم: {item.discount_per_item.toLocaleString()} {currency}
-                            </span>
-                          )}
-
-                          {!item.is_digital && itemWeight != null && (
-                            <span className="text-xs text-amber-700 flex items-center gap-0.5">
-                              <Scale size={11} />
-                              {itemWeight} كجم{item.quantity > 1 ? ` × ${item.quantity}` : ''}
-                            </span>
-                          )}
-                        </div>
-
-                        {(item.order_item_components ?? []).length > 0 && (
-                          <div className="mt-1.5 bg-white rounded-lg border border-gray-100 px-2.5 py-1.5">
-                            <p className="text-[11px] font-bold text-gray-500 mb-0.5">محتوى المجموعة للتجهيز:</p>
-                            <ul className="space-y-0.5">
-                              {item.order_item_components!.map((c, i) => (
-                                <li key={i} className="text-xs text-gray-700 flex items-center gap-1.5">
-                                  <span className="w-1 h-1 rounded-full bg-gray-400 flex-shrink-0" />
-                                  <span className="truncate">{c.title}</span>
-                                  {c.variant_name && (
-                                    <span className="text-gray-400 flex-shrink-0">({c.variant_name})</span>
-                                  )}
-                                  <span className="font-bold text-gray-800 flex-shrink-0">× {c.quantity}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                        <span className="text-sm font-bold text-gray-800">
-                          {subtotal.toLocaleString()} {currency}
-                        </span>
-                        {/* The quantity under the price, the same size as the price: the small «الكمية: …» line in the details is easy to miss when packing. More than one is highlighted. */}
-                        <span
-                          className={`inline-flex items-baseline gap-1.5 rounded-lg px-2 py-0.5 ${item.quantity > 1 ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-600'}`}
-                          data-testid="order-item-quantity"
-                          data-quantity={item.quantity}
-                          aria-label={`الكمية ${item.quantity}`}
-                        >
-                          <span className="text-xs font-semibold">الكمية</span>
-                          <span className="text-sm font-bold leading-none">{item.quantity.toLocaleString()}</span>
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-
-                {(!order.order_items || order.order_items.length === 0) && (
-                  <div className="text-center py-6 text-gray-400">
-                    <Package size={24} className="text-gray-200 mx-auto mb-1" />
-                    <p className="text-sm">لا توجد عناصر</p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div className="bg-gray-50 rounded-xl p-3">
-                <p className="text-xs text-gray-500 mb-1 flex items-center gap-1">
-                  <DollarSign size={11} />
-                  تكلفة الشحن
-                </p>
-                <p className="text-sm font-bold text-gray-800">
-                  {order.shipping_cost.toLocaleString()} {currency}
-                </p>
-              </div>
-
-              <div className="bg-gray-50 rounded-xl p-3">
-                <p className="text-xs text-gray-500 mb-1">الخصم</p>
-                <p className="text-sm font-bold text-red-500">
-                  {order.discount_amount > 0 ? `- ${order.discount_amount.toLocaleString()} ${currency}` : '—'}
-                  {order.coupons?.code && (
-                    <span className="text-xs font-mono text-amber-600 mr-1">({order.coupons.code})</span>
-                  )}
-                </p>
-              </div>
-
-              <div className="bg-blue-50 rounded-xl p-3">
-                <p className="text-xs text-gray-500 mb-1">الإجمالي</p>
-                <p className="text-lg font-black text-blue-700">
-                  {order.total_price.toLocaleString()} {currency}
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-gray-50 rounded-xl p-3">
-                <p className="text-xs text-gray-500 mb-1 flex items-center gap-1">
-                  <CreditCard size={11} />
-                  طريقة الدفع
-                </p>
-                <p className="text-sm font-semibold text-gray-800">
-                  {order.payment_methods?.method_name ?? '—'}
-                  {order.payment_methods?.provider && (
-                    <span className="text-xs text-gray-400 mr-1">({order.payment_methods.provider})</span>
-                  )}
-                </p>
-              </div>
-
-              <div className="bg-gray-50 rounded-xl p-3">
-                <p className="text-xs text-gray-500 mb-1 flex items-center gap-1">
-                  <Calendar size={11} />
-                  تاريخ الطلب
-                </p>
-                <p className="text-sm font-semibold text-gray-800">{formatDateTime(order.created_at)}</p>
-              </div>
-            </div>
-
-            <div>
-              <h3 className="text-sm font-bold text-gray-700 mb-2">تحديث حالة الطلب</h3>
-              <div className="grid grid-cols-4 gap-2">
-                {ALL_STATUSES.map((s) => {
-                  const cfg = statusConfig[s];
-                  const active = localStatus === s;
-
-                  return (
-                    <button
-                      key={s}
-                      onClick={() => setLocalStatus(s)}
-                      className={`px-2 py-2 rounded-xl text-xs font-semibold border-2 transition-all flex items-center justify-center gap-1 ${
-                        active
-                          ? `${cfg.cls} border-current`
-                          : 'border-gray-100 text-gray-500 hover:border-gray-300 bg-white'
-                      }`}
-                    >
-                      {active && <Check size={10} />}
-                      {s}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <h3 className="text-sm font-bold text-gray-700 mb-2">حالة الدفع</h3>
-              <div className="flex gap-2 flex-wrap">
-                {['مدفوع', 'معلق', 'مرتجع', 'فاشل'].map((ps) => (
-                  <button
-                    key={ps}
-                    onClick={() => setLocalPayStatus(ps)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border-2 transition-all ${
-                      localPayStatus === ps
-                        ? `${paymentStatusConfig[ps] ?? 'bg-gray-100 text-gray-500'} border-current`
-                        : 'border-gray-100 text-gray-500 hover:border-gray-200 bg-white'
-                    }`}
-                  >
-                    {ps}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="bg-indigo-50 rounded-2xl p-4">
-              <h3 className="text-sm font-bold text-indigo-800 mb-3 flex items-center gap-2">
-                <Truck size={14} />
-                بيانات الشحن
-              </h3>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-gray-600 font-semibold block mb-1.5">شركة الشحن</label>
-                  <select
-                    value={shippingCoId}
-                    onChange={(e) => setShippingCoId(e.target.value)}
-                    className="input-field text-sm py-2 h-auto"
-                  >
-                    <option value="">اختر شركة الشحن</option>
-                    {shippingCos.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.company_name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs text-gray-600 font-semibold block mb-1.5">رقم التتبع</label>
-                  <input
-                    value={trackingNum}
-                    onChange={(e) => setTrackingNum(e.target.value)}
-                    className="input-field text-sm py-2 h-auto"
-                    placeholder="EG123456789"
-                    dir="ltr"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-amber-50/60 rounded-2xl p-4">
-              <label htmlFor="order-invoice-number" className="text-sm font-bold text-amber-900 mb-1.5 flex items-center gap-2">
-                <FileText size={14} />
-                رقم الفاتورة (اختياري)
-              </label>
-              <input
-                id="order-invoice-number"
-                value={invoiceNo}
-                onChange={(e) => setInvoiceNo(e.target.value)}
-                className="input-field text-sm py-2 h-auto"
-                placeholder={order.id}
-                dir="ltr"
-                maxLength={40}
-                data-testid="order-invoice-number"
-              />
-              <p className="text-xs text-gray-500 mt-1.5">
-                لو سبته فاضي، الفاتورة بتطلع برقم الطلب ({order.id}). رقم الطلب بيظهر في الفاتورة دايمًا في خانة لوحده.
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-sm font-bold text-gray-700 mb-1.5">ملاحظات</label>
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                className="input-field resize-none"
-                rows={2}
-                placeholder="ملاحظات إضافية على الطلب..."
-              />
-            </div>
-          </div>
-        )}
-
-        <div className="flex flex-wrap gap-2 px-6 py-4 border-t border-gray-100 bg-gray-50/50 rounded-b-3xl">
-          {/* the footer is drawn while the order is still loading: nothing here may read `order` until it is there */}
-          <button
-            onClick={() => void handlePrint()}
-            disabled={!order || updateMutation.isPending}
-            className="btn-secondary flex items-center gap-1.5 text-sm disabled:opacity-50"
-            data-testid="order-print"
-          >
-            <Printer size={14} />
-            طباعة الفاتورة
-          </button>
-
-          <WhatsAppButton
-            phone={order?.shipping_address?.phone ?? order?.profiles?.phone}
-            name={order?.shipping_address?.name ?? order?.profiles?.full_name}
-            countryName={order?.countries?.name}
-            text={`مرحبًا، معاك دار الفتح بخصوص طلبك رقم ${order?.id ?? orderId}.`}
-            variant="labeled"
-            label="مراسلة على واتساب"
-          />
-
-          <button
-            onClick={() => toast.info('إنشاء بوليصة الشحن')}
-            className="btn-secondary flex items-center gap-1.5 text-sm"
-          >
-            <Truck size={14} />
-            بوليصة الشحن
-          </button>
-
-          <button
-            onClick={handleSave}
-            disabled={updateMutation.isPending || !order}
-            className="btn-primary mr-auto flex items-center gap-2 disabled:opacity-60"
-          >
-            {updateMutation.isPending ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <Check size={14} />
-            )}
-            {updateMutation.isPending ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ════════════════════════════════════════════════════════════ */
 /* Main Page */
 /* ════════════════════════════════════════════════════════════ */
 export default function Orders() {
@@ -564,7 +80,18 @@ export default function Orders() {
   const [onlyEbooks, setOnlyEbooks] = useState(() => searchParams.get('ebook') === '1');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  // The order page is a view of this page, like the approvals: ?order=<id> (a link works, and Back closes it).
+  const selectedOrderId = searchParams.get('order');
+  const openOrder = (id: string) => setSearchParams((prev) => {
+    const next = new URLSearchParams(prev);
+    next.set('order', id);
+    return next;
+  });
+  const closeOrder = () => setSearchParams((prev) => {
+    const next = new URLSearchParams(prev);
+    next.delete('order');
+    return next;
+  }, { replace: true });
 
   const [showFilters, setShowFilters] = useState(false);
 
@@ -661,6 +188,14 @@ export default function Orders() {
     return (
       <Layout>
         <OrderApprovals onBack={() => showApprovals(false)} />
+      </Layout>
+    );
+  }
+
+  if (selectedOrderId) {
+    return (
+      <Layout>
+        <OrderDetailsView key={selectedOrderId} orderId={selectedOrderId} onClose={closeOrder} />
       </Layout>
     );
   }
@@ -958,7 +493,7 @@ export default function Orders() {
                         <tr
                           key={order.id}
                           className={`table-row ${ROW_OPEN_CLASS}`}
-                          {...rowOpenProps(() => setSelectedOrderId(order.id))}
+                          {...rowOpenProps(() => openOrder(order.id))}
                           data-testid="order-row"
                         >
                           <td className="px-4 py-3">
@@ -1031,7 +566,7 @@ export default function Orders() {
                               const units = items.reduce((s, it) => s + (it.quantity ?? 0), 0);
                               return (
                                 <button
-                                  onClick={() => setSelectedOrderId(order.id)}
+                                  onClick={() => openOrder(order.id)}
                                   className="text-right w-full group"
                                   title="عرض تفاصيل الطلب"
                                 >
@@ -1106,7 +641,7 @@ export default function Orders() {
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-1">
                               <button
-                                onClick={() => setSelectedOrderId(order.id)}
+                                onClick={() => openOrder(order.id)}
                                 className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600"
                                 title="عرض التفاصيل"
                               >
@@ -1142,12 +677,6 @@ export default function Orders() {
         )}
       </div>
 
-      {selectedOrderId && (
-        <OrderDetailModal
-          orderId={selectedOrderId}
-          onClose={() => setSelectedOrderId(null)}
-        />
-      )}
     </Layout>
   );
 }

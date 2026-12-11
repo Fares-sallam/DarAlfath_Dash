@@ -82,7 +82,6 @@ const norm = (e?: string | null) => (e ?? '').trim().toLowerCase();
 
 const GUEST_PREFIX = 'guest:';
 export const isGuestId = (id: string) => id.startsWith(GUEST_PREFIX);
-export const guestEmailFromId = (id: string) => id.slice(GUEST_PREFIX.length);
 
 /* ── Fetch customers with aggregated order data (country-aware) ── */
 export function useCustomers() {
@@ -284,6 +283,23 @@ export function useCustomerOrders(
 }
 
 /* ── Toggle customer active status ── */
+/** How many orders an account holder has made, all countries (the number under the name on the order page). null = unknown. */
+export function useCustomerOrderCount(userId: string | null | undefined) {
+  return useQuery({
+    queryKey: ['customer-order-count', userId ?? null],
+    enabled: !!userId,
+    staleTime: 60_000,
+    queryFn: async (): Promise<number | null> => {
+      const { count, error } = await supabase
+        .from('orders')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', userId!);
+      if (error) return null;
+      return count ?? 0;
+    },
+  });
+}
+
 export function useToggleCustomerStatus() {
   const qc = useQueryClient();
 

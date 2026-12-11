@@ -356,11 +356,13 @@ export interface UpdateOrderInput {
   id: string;
   status?: string;
   payment_status?: string;
-  tracking_number?: string;
+  /** null clears it. */
+  tracking_number?: string | null;
   /** null clears it (the invoice then shows the order number). */
   invoice_number?: string | null;
   shipping_company_id?: string | null;
-  notes?: string;
+  /** null clears it. */
+  notes?: string | null;
 }
 
 export function useUpdateOrder() {

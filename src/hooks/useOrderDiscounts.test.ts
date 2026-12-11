@@ -186,6 +186,34 @@ describe('loadOrderDiscountContext: asks nothing it does not need', () => {
     expect(ctx).toBe(EMPTY_DISCOUNT_CONTEXT);
   });
 
+  const stored = (id: string, variant: string, over: Record<string, unknown> = {}) => ({
+    id, variant_id: variant, quantity: 2, price_per_item: 34, discount_per_item: 0, list_price_per_item: 40,
+    offers_applied: [{ offer_id: '11111111-1111-4111-8111-111111111111', name: 'عرض مخزَّن', kind: 'percent', value: 15, saved_per_item: 6 }], ...over,
+  });
+  it('every line stored its offers at order time: no call to the database at all (nothing to look up)', async () => {
+    happy();
+    const ctx = await loadOrderDiscountContext(order({ order_items: [stored('a', 'v1'), stored('b', 'v2', { offers_applied: [], price_per_item: 40 })] }));
+    expect(h.calls).toHaveLength(0);
+    expect(ctx).toBe(EMPTY_DISCOUNT_CONTEXT);
+  });
+  it('a stored line next to an older one: only the older line\'s copy is looked up', async () => {
+    happy();
+    await loadOrderDiscountContext(order({ order_items: [stored('a', 'v-stored'), { id: 'b', variant_id: 'v1', quantity: 11, price_per_item: 34, discount_per_item: 0 }] }));
+    const variantCall = h.calls.find((c) => c.table === 'product_variants');
+    expect(variantCall?.filters.find((f) => f[0] === 'in')?.[2]).toEqual(['v1']);
+  });
+  it('a stored line whose snapshot does not add up is treated as an older line (looked up as before)', async () => {
+    happy();
+    await loadOrderDiscountContext(order({ order_items: [stored('a', 'v1', { list_price_per_item: 99 })] }));
+    expect(h.calls.some((c) => c.table === 'product_variants')).toBe(true);
+  });
+  it('the page is asked again when a line gains or changes its stored offers', () => {
+    const o = (i: Record<string, unknown>) => useOrderDiscounts(order({ order_items: [i as never] })) as unknown as { queryKey: unknown[] };
+    const none = o({ id: 'a', variant_id: 'v1', quantity: 2, price_per_item: 34 }).queryKey;
+    expect(o(stored('a', 'v1')).queryKey).not.toEqual(none);
+    expect(o(stored('a', 'v1', { list_price_per_item: 41, offers_applied: [] })).queryKey).not.toEqual(o(stored('a', 'v1')).queryKey);
+  });
+
   it(`more than ${MAX_VARIANTS} different copies is not a real order: skipped, no giant query`, async () => {
     happy();
     const items = Array.from({ length: MAX_VARIANTS + 1 }, (_, i) => ({ id: `i${i}`, variant_id: `v${i}`, quantity: 1, price_per_item: 10 }));

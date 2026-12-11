@@ -388,7 +388,6 @@ export default function OrderDetailsView({ orderId, onClose }: Props) {
                   {(order.order_items ?? []).map((item) => {
                     const subtotal = (item.price_per_item - item.discount_per_item) * item.quantity;
                     const offerLine = disc?.lines.get(item.id);
-                    const offerGroup = offerLine ? disc?.groups.find((g) => g.key === offerLine.offerIds.join('+')) : undefined;
                     // a click on the book (cover or title) opens that book's window in «إدارة الكتب»; a deleted book has nowhere to go
                     const bookTo = item.products && item.product_id ? `/books?book=${encodeURIComponent(item.product_id)}` : null;
                     const cover = item.products?.cover_url ? (
@@ -429,12 +428,14 @@ export default function OrderDetailsView({ orderId, onClose }: Props) {
                                 ? `الكمية: ${item.quantity} — مجانًا (عرض)`
                                 : `الكمية: ${item.quantity} × ${item.price_per_item.toLocaleString()} ${currency}`}
                             </span>
-                            {offerLine && offerGroup && (
-                              <span className="inline-flex items-center gap-1 text-xs">
-                                {offerLine.paidUnit > 0 && (
+                            {offerLine && offerLine.offerDetails.length > 0 && (
+                              <span className="inline-flex flex-wrap items-center gap-1 text-xs" data-exact={offerLine.exact ? 'true' : 'false'}>
+                                {(offerLine.paidUnit > 0 || offerLine.exact) && (
                                   <span className="text-gray-400 line-through" data-testid="order-item-list-price" title="سعر الكتاب قبل العرض">{fmtMoney(offerLine.listUnit)} {currency}</span>
                                 )}
-                                <span className="rounded bg-rose-50 px-1.5 py-0.5 font-bold text-rose-600" data-testid="order-item-offer" title={offerGroup.title}>عرض: {offerGroup.detail}</span>
+                                {offerLine.offerDetails.map((d, i) => (
+                                  <span key={i} className="rounded bg-rose-50 px-1.5 py-0.5 font-bold text-rose-600" data-testid="order-item-offer" title={d.title}>عرض: {d.detail}</span>
+                                ))}
                               </span>
                             )}
                             {item.is_digital && <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[11px] font-bold text-violet-700">إلكتروني</span>}

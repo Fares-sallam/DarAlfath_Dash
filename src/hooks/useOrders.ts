@@ -15,6 +15,10 @@ export interface OrderItem {
   quantity: number;
   price_per_item: number;
   discount_per_item: number;
+  /** One copy's price before any offer, written when the order was made (null on orders made before 2026-12-11). */
+  list_price_per_item?: number | null;
+  /** The offers that lowered it, written when the order was made: [{offer_id, name, kind, value, get_discount, buy_qty, get_qty, saved_per_item}]. */
+  offers_applied?: unknown;
   is_digital: boolean;
   products: {
     id: string;
@@ -278,6 +282,8 @@ export const ORDER_DETAIL_SELECT = `
             quantity,
             price_per_item,
             discount_per_item,
+            list_price_per_item,
+            offers_applied,
             is_digital,
             products(id, title, author, cover_url, type),
             product_variants(id, variant_name, weight_kg),

@@ -2,8 +2,13 @@
  * What an order's discounts really were, for the order page («تفاصيل الطلب»). Pure functions, no React, no network, so
  * they can be tested hard.
  *
- * An order keeps only what was CHARGED: each line's price after the offers, and the coupon (its id and the amount it took
- * off). It does not keep the price before the offers nor which offer was applied. So:
+ * Since 2026-12-11 an order item can carry a SNAPSHOT written when the order was made: `list_price_per_item` (one copy's price
+ * before any offer) and `offers_applied` (the offers that lowered it, each with what it took off one copy). A line with a valid
+ * snapshot is explained exactly from it: nothing is guessed, and the database is not asked anything. A snapshot that does not
+ * read cleanly or does not add up (list price − offers ≠ charged price) is ignored, never half-trusted.
+ *
+ * Older orders keep only what was CHARGED: each line's price after the offers, and the coupon (its id and the amount it took
+ * off). They do not keep the price before the offers nor which offer was applied. So for a line WITHOUT a snapshot:
  *   - a coupon is exact (the coupon row and orders.discount_amount are stored with the order);
  *   - an offer is INFERRED, and only on strong evidence. A line is attributed to an offer when ALL of these hold:
  *       1. the offer was running when the order was made (starts_at ≤ order time < ends_at),
@@ -141,6 +146,10 @@ export interface DiscountItem {
   quantity: number;
   price_per_item: number;
   discount_per_item?: number | null;
+  /** order_items.list_price_per_item: one copy's price before any offer (null / absent on orders made before the snapshot existed) */
+  list_price_per_item?: number | string | null;
+  /** order_items.offers_applied: the stored offers (jsonb; read defensively, anything unexpected means "no snapshot") */
+  offers_applied?: unknown;
 }
 
 export interface CouponInfo {
@@ -160,6 +169,10 @@ export interface LineDiscount {
   /** (listUnit − paidUnit) × quantity */
   saved: number;
   offerIds: string[];
+  /** Each offer that lowered this line, for the chips next to the book (one for a plain offer, two for a price offer + a free copy). */
+  offerDetails: { title: string; detail: string }[];
+  /** true when the line was explained from the stored snapshot, false when its offer was worked out. */
+  exact: boolean;
 }
 
 export interface DiscountGroup {
@@ -171,7 +184,7 @@ export interface DiscountGroup {
   /** «خصم ١٥٪» / «شحن مجاني» … */
   detail: string;
   amount: number;
-  /** true when the offer was worked out rather than stored (always the case for offers today) */
+  /** true when the offer was worked out rather than stored (orders made before the snapshot; false for a stored offer and for a coupon) */
   inferred: boolean;
   /** how many copies it touched (offers only) */
   copies: number;
@@ -210,6 +223,74 @@ export interface BreakdownInput {
 
 const MAX_TERMS = 3;
 
+/* ───────────────────────── the stored snapshot ───────────────────────── */
+
+export interface SnapshotOffer {
+  /** the offer's id when it was stored, else its name (offers are grouped by this) */
+  key: string;
+  name: string;
+  kind: 'percent' | 'amount' | 'buy_get';
+  value: number | null;
+  get_discount: number | null;
+  /** what it took off ONE copy, in piasters */
+  savedCents: number;
+}
+
+export interface LineSnapshot {
+  /** one copy's price before any offer, in piasters */
+  listCents: number;
+  offers: SnapshotOffer[];
+}
+
+const KINDS = new Set(['percent', 'amount', 'buy_get']);
+const finite = (v: unknown): number | null => {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e9 ? n : null;
+};
+
+/**
+ * The snapshot an item carries, or null when it has none or it cannot be trusted. Trusted means ALL of: the list price is a
+ * number ≥ the charged price; the offers are a short list of objects with a known kind and a saving ≥ 0; and the list price
+ * minus the savings equals the charged price (to a piaster). Anything else, including an empty or malformed list, is no
+ * snapshot and the line falls back to the old inference.
+ */
+export function readSnapshot(item: Pick<DiscountItem, 'price_per_item' | 'list_price_per_item' | 'offers_applied'>): LineSnapshot | null {
+  const list = finite(item.list_price_per_item);
+  const price = finite(item.price_per_item);
+  if (list === null || price === null || list < 0 || price < 0) return null;
+  const raw = item.offers_applied;
+  if (!Array.isArray(raw) || raw.length > 5) return null;
+  const offers: SnapshotOffer[] = [];
+  let savedTotal = 0;
+  for (const e of raw) {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) return null;
+    const o = e as Record<string, unknown>;
+    if (typeof o.kind !== 'string' || !KINDS.has(o.kind)) return null;
+    const saved = finite(o.saved_per_item);
+    if (saved === null || saved < 0) return null;
+    const name = typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 200) : 'عرض';
+    const id = typeof o.offer_id === 'string' && o.offer_id ? o.offer_id.slice(0, 64) : null;
+    const savedCents = cents(saved);
+    savedTotal += savedCents;
+    offers.push({
+      key: id ?? `name:${name}`,
+      name,
+      kind: o.kind as SnapshotOffer['kind'],
+      value: finite(o.value),
+      get_discount: finite(o.get_discount),
+      savedCents,
+    });
+  }
+  const listCents = cents(list);
+  const priceCents = cents(price);
+  if (listCents < priceCents) return null;
+  if (Math.abs(listCents - priceCents - savedTotal) > 1) return null;
+  return { listCents, offers };
+}
+
+/** Does this item carry a snapshot we can use? (Those lines never need the database to be asked which offer applied.) */
+export const hasUsableSnapshot = (item: Pick<DiscountItem, 'price_per_item' | 'list_price_per_item' | 'offers_applied'>): boolean => readSnapshot(item) !== null;
+
 export interface OfferMatch { offer: OfferForOrder; /** the price the line started from, before this offer */ start: number }
 
 /**
@@ -238,6 +319,7 @@ export function candidateOffers(input: Pick<BreakdownInput, 'items' | 'createdAt
   const keep = new Map<string, OfferForOrder>();
   for (const it of input.items) {
     if (!it.variant_id || num(it.quantity) <= 0) continue;
+    if (hasUsableSnapshot(it)) continue;   // explained from what was stored: nothing to ask about
     const prices = input.prices.get(it.variant_id);
     if (!prices) continue;
     for (const m of offersMatchingPrice(input.offers, prices, cents(it.price_per_item), input.createdAt)) keep.set(m.offer.id, m.offer);
@@ -267,6 +349,47 @@ export function explainOrderDiscounts(input: BreakdownInput): DiscountBreakdown 
     units += qty;
 
     let listUnitCents = paidUnit;
+
+    // A line made with a snapshot is explained exactly from it: its offers are named, each with what it took off, and no
+    // inference is run for it (an offer that happens to fit the price is not credited to a line that stored the truth).
+    const snap = readSnapshot(it);
+    if (snap) {
+      const chargedUnit = cents(it.price_per_item);
+      const entries = snap.offers.filter((o) => o.savedCents > 0);
+      // no offer took anything off (a list price a piaster over the charge is rounding, not a discount)
+      const savedPerUnit = entries.length > 0 ? snap.listCents - chargedUnit : 0;
+      listUnitCents = (entries.length > 0 ? snap.listCents : chargedUnit) + (paidUnit - chargedUnit);   // a recorded discount_per_item still comes off the list price
+      if (savedPerUnit > 0) {
+        const lineSaved = savedPerUnit * qty;
+        offerCents += lineSaved;
+        let assigned = 0;
+        const details: { title: string; detail: string }[] = [];
+        entries.forEach((o, idx) => {
+          // every offer gets its own row; the last one takes the odd piaster of rounding so the rows always add up to the line
+          const amount = idx === entries.length - 1 ? lineSaved - assigned : o.savedCents * qty;
+          assigned += amount;
+          const detail = offerLabel({ kind: o.kind, value: o.value, get_discount: o.get_discount }, currency);
+          const group = offerGroups.get(o.key) ?? { key: o.key, kind: 'offer' as const, title: o.name, detail, amount: 0, inferred: false, copies: 0 };
+          group.amount = fromCents(Math.round(group.amount * 100) + amount);
+          group.copies += qty;
+          offerGroups.set(o.key, group);
+          details.push({ title: o.name, detail });
+        });
+        lines.set(it.id, {
+          itemId: it.id,
+          listUnit: fromCents(snap.listCents),
+          paidUnit: fromCents(chargedUnit),
+          quantity: qty,
+          saved: fromCents(lineSaved),
+          offerIds: entries.map((o) => o.key),
+          offerDetails: details,
+          exact: true,
+        });
+      }
+      termCents.set(listUnitCents, (termCents.get(listUnitCents) ?? 0) + qty);
+      continue;
+    }
+
     const prices = it.variant_id ? input.prices.get(it.variant_id) : undefined;
     if (it.variant_id && prices) {
       // the discount_per_item a line may carry is a different, recorded discount: only the price itself is matched to an offer
@@ -296,6 +419,7 @@ export function explainOrderDiscounts(input: BreakdownInput): DiscountBreakdown 
         };
         group.amount = fromCents(Math.round(group.amount * 100) + saved);
         group.copies += qty;
+        group.inferred = true;   // even when another line of the same offer was stored exactly: part of this row is a guess
         offerGroups.set(key, group);
         lines.set(it.id, {
           itemId: it.id,
@@ -304,6 +428,8 @@ export function explainOrderDiscounts(input: BreakdownInput): DiscountBreakdown 
           quantity: qty,
           saved: fromCents(saved),
           offerIds: offers.map((o) => o.id),
+          offerDetails: [{ title: group.title, detail: group.detail }],
+          exact: false,
         });
       }
     }
@@ -338,7 +464,7 @@ export function explainOrderDiscounts(input: BreakdownInput): DiscountBreakdown 
     units,
     terms: terms.length <= MAX_TERMS ? terms : null,
     freeShippingCoupon,
-    inferred: offerGroups.size > 0,
+    inferred: [...offerGroups.values()].some((g) => g.inferred),
   };
 }
 

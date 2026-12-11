@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
-import { candidateOffers, type DiscountItem, type OfferForOrder, type VariantPrices } from '@/lib/orderDiscounts';
+import { candidateOffers, hasUsableSnapshot, type DiscountItem, type OfferForOrder, type VariantPrices } from '@/lib/orderDiscounts';
 
 /**
  * What the order page needs, besides the order itself, to say which offers its prices came from (see lib/orderDiscounts):
@@ -73,14 +73,19 @@ export interface OrderForDiscounts {
   id: string;
   country_id?: string | null;
   created_at?: string | null;
-  order_items?: { id: string; variant_id?: string | null; quantity: number; price_per_item: number; discount_per_item?: number | null }[] | null;
+  order_items?: {
+    id: string; variant_id?: string | null; quantity: number; price_per_item: number; discount_per_item?: number | null;
+    list_price_per_item?: number | string | null; offers_applied?: unknown;
+  }[] | null;
 }
 
 export async function loadOrderDiscountContext(order: OrderForDiscounts): Promise<OrderDiscountContext> {
   const items: DiscountItem[] = (order.order_items ?? []).map((i) => ({
     id: i.id, variant_id: i.variant_id ?? null, quantity: i.quantity, price_per_item: i.price_per_item, discount_per_item: i.discount_per_item ?? 0,
+    list_price_per_item: i.list_price_per_item ?? null, offers_applied: i.offers_applied ?? null,
   }));
-  const variantIds = [...new Set(items.map((i) => i.variant_id).filter(isId))];
+  // a line that stored its offers at order time is explained from them: nothing to look up for it (a whole order of such lines asks nothing)
+  const variantIds = [...new Set(items.filter((i) => !hasUsableSnapshot(i)).map((i) => i.variant_id).filter(isId))];
   const createdAt = order.created_at ?? '';
   if (variantIds.length === 0 || variantIds.length > MAX_VARIANTS || !Number.isFinite(Date.parse(createdAt))) return EMPTY_DISCOUNT_CONTEXT;
 
@@ -139,7 +144,7 @@ export async function loadOrderDiscountContext(order: OrderForDiscounts): Promis
 
 /** Stable for the same order and the same lines; changes when a line, its quantity or its price changes (the customer edited it). */
 const signature = (o: OrderForDiscounts) =>
-  (o.order_items ?? []).map((i) => `${i.id}:${i.variant_id ?? ''}:${i.quantity}:${i.price_per_item}:${i.discount_per_item ?? 0}`).join('|');
+  (o.order_items ?? []).map((i) => `${i.id}:${i.variant_id ?? ''}:${i.quantity}:${i.price_per_item}:${i.discount_per_item ?? 0}:${i.list_price_per_item ?? ''}:${i.offers_applied == null ? '' : JSON.stringify(i.offers_applied).length}`).join('|');
 
 export function useOrderDiscounts(order: OrderForDiscounts | null | undefined) {
   return useQuery({

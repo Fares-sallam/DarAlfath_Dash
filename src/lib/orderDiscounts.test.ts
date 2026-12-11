@@ -211,7 +211,10 @@ describe('explainOrderDiscounts: the real-shaped case (11 copies at 40, charged 
     expect(r.subtotal - r.totalDiscount + 130).toBe(504);           // + shipping = what was charged
   });
   it('the line knows its list and paid price', () => {
-    expect(r.lines.get('i1')).toEqual({ itemId: 'i1', listUnit: 40, paidUnit: 34, quantity: 11, saved: 66, offerIds: ['o-15'] });
+    expect(r.lines.get('i1')).toEqual({
+      itemId: 'i1', listUnit: 40, paidUnit: 34, quantity: 11, saved: 66, offerIds: ['o-15'],
+      offerDetails: [{ title: 'عرض تجريبي ١٥', detail: 'خصم 15٪' }], exact: false,
+    });
   });
   it('the subtotal is explained as copies × the single price', () => {
     expect(r.terms).toEqual([{ quantity: 11, unit: 40 }]);

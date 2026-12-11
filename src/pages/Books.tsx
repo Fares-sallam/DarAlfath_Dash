@@ -712,7 +712,7 @@ export default function Books() {
 
   // Pre-fills from ?q=... — the header's global search box lands here with
   // the query attached, since books are the one thing worth a quick-search.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
   useEffect(() => {
     const q = searchParams.get('q');
@@ -1000,6 +1000,24 @@ export default function Books() {
     if (showModal && editProduct && savedSnapshot.current === null) savedSnapshot.current = formSnapshot();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showModal, editProduct, form, variants, bundleVariants]);
+  // A book in an order links here (?book=<id>): open that book's window straight away, then drop the address so Back returns to the
+  // order. The id is only ever compared with the loaded books (never put in a query), and a book that is not there says so.
+  const bookLinkHandled = useRef<string | null>(null);
+  useEffect(() => {
+    const wanted = searchParams.get('book');
+    if (!wanted) { bookLinkHandled.current = null; return; }
+    if (bookLinkHandled.current === wanted || isLoading) return;
+    bookLinkHandled.current = wanted;
+    const found = isError ? undefined : products.find((p) => p.id === wanted);
+    if (found) openEdit(found);
+    else toast.info(isError ? 'تعذّر تحميل الكتب. افتح الكتاب من القايمة.' : 'الكتاب ده مش موجود في إدارة الكتب (ممكن يكون اتحذف).');
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('book');
+      return next;
+    }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, products, isLoading, isError, setSearchParams]);
   const hasUnsavedChanges = () =>
     (savedSnapshot.current !== null && formSnapshot() !== savedSnapshot.current) ||
     Boolean(coverFile) || pendingImages.length > 0 || Boolean(ebookFile);

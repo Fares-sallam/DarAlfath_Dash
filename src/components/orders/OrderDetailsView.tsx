@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -21,6 +21,8 @@ import {
 import { useCountry } from '@/contexts/CountryContext';
 import { useCustomerOrderCount } from '@/hooks/useCustomers';
 import { useOrderDetail, useShippingCompanies, useUpdateOrder, type UpdateOrderInput } from '@/hooks/useOrders';
+import { EMPTY_DISCOUNT_CONTEXT, useOrderDiscounts } from '@/hooks/useOrderDiscounts';
+import { explainOrderDiscounts, subtotalExplanation } from '@/lib/orderDiscounts';
 
 /* ── look of the statuses (the same colours the list uses) ── */
 const STATUS_LOOK: Record<string, { chip: string; dot: string }> = {
@@ -147,6 +149,22 @@ export default function OrderDetailsView({ orderId, onClose }: Props) {
   const customerPhone = addr?.phone ?? order?.profiles?.phone ?? '';
   const money = order ? moneySummary({ ...order, payment_status: value('payment_status') || order.payment_status }) : null;
   const weight = order ? weightSummary(order.order_items) : null;
+  // which offers the prices came from, and what the subtotal is before them (see lib/orderDiscounts: inferred on strong evidence only)
+  const { data: discountCtx } = useOrderDiscounts(order);
+  const disc = useMemo(() => {
+    if (!order) return null;
+    const ctx = discountCtx ?? EMPTY_DISCOUNT_CONTEXT;
+    return explainOrderDiscounts({
+      items: order.order_items ?? [],
+      createdAt: order.created_at,
+      prices: ctx.prices,
+      offers: ctx.offers,
+      coupon: order.coupons ?? null,
+      discountAmount: order.discount_amount,
+      currency,
+    });
+  }, [order, discountCtx, currency]);
+  const fmtMoney = (n: number) => n.toLocaleString();
   const status = order?.status ?? '';
   const next = nextStep(status);
   const statusIdx = stepIndex(status);
@@ -369,18 +387,39 @@ export default function OrderDetailsView({ orderId, onClose }: Props) {
                 <div>
                   {(order.order_items ?? []).map((item) => {
                     const subtotal = (item.price_per_item - item.discount_per_item) * item.quantity;
+                    const offerLine = disc?.lines.get(item.id);
+                    const offerGroup = offerLine ? disc?.groups.find((g) => g.key === offerLine.offerIds.join('+')) : undefined;
+                    // a click on the book (cover or title) opens that book's window in «إدارة الكتب»; a deleted book has nowhere to go
+                    const bookTo = item.products && item.product_id ? `/books?book=${encodeURIComponent(item.product_id)}` : null;
+                    const cover = item.products?.cover_url ? (
+                      <img src={item.products.cover_url} alt={item.products?.title} className="h-14 w-10 flex-shrink-0 rounded-lg object-cover shadow-sm" />
+                    ) : (
+                      <div className="flex h-14 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-gray-100">
+                        <BookOpen size={13} className="text-gray-400" />
+                      </div>
+                    );
                     return (
                       <div key={item.id} className="flex items-start gap-3 border-b border-gray-50 px-5 py-3 last:border-b-0" data-testid="order-item">
-                        {item.products?.cover_url ? (
-                          <img src={item.products.cover_url} alt={item.products?.title} className="h-14 w-10 flex-shrink-0 rounded-lg object-cover shadow-sm" />
-                        ) : (
-                          <div className="flex h-14 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-gray-100">
-                            <BookOpen size={13} className="text-gray-400" />
-                          </div>
-                        )}
+                        {bookTo ? (
+                          <Link to={bookTo} className="flex-shrink-0 rounded-lg transition-opacity hover:opacity-80" tabIndex={-1} aria-hidden="true" data-testid="order-item-cover-link">
+                            {cover}
+                          </Link>
+                        ) : cover}
 
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-gray-800">{item.products?.title ?? 'منتج محذوف'}</p>
+                          {bookTo ? (
+                            <Link
+                              to={bookTo}
+                              title="افتح الكتاب في إدارة الكتب"
+                              className="text-sm font-semibold text-gray-800 transition-colors hover:text-blue-700 hover:underline"
+                              data-testid="order-item-link"
+                              data-product-id={item.product_id}
+                            >
+                              {item.products?.title}
+                            </Link>
+                          ) : (
+                            <p className="text-sm font-semibold text-gray-800">{item.products?.title ?? 'منتج محذوف'}</p>
+                          )}
                           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             {item.product_variants?.variant_name && (
                               <span className="text-xs font-semibold text-blue-600">{item.product_variants.variant_name}</span>
@@ -390,6 +429,14 @@ export default function OrderDetailsView({ orderId, onClose }: Props) {
                                 ? `الكمية: ${item.quantity} — مجانًا (عرض)`
                                 : `الكمية: ${item.quantity} × ${item.price_per_item.toLocaleString()} ${currency}`}
                             </span>
+                            {offerLine && offerGroup && (
+                              <span className="inline-flex items-center gap-1 text-xs">
+                                {offerLine.paidUnit > 0 && (
+                                  <span className="text-gray-400 line-through" data-testid="order-item-list-price" title="سعر الكتاب قبل العرض">{fmtMoney(offerLine.listUnit)} {currency}</span>
+                                )}
+                                <span className="rounded bg-rose-50 px-1.5 py-0.5 font-bold text-rose-600" data-testid="order-item-offer" title={offerGroup.title}>عرض: {offerGroup.detail}</span>
+                              </span>
+                            )}
                             {item.is_digital && <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[11px] font-bold text-violet-700">إلكتروني</span>}
                             {item.discount_per_item > 0 && (
                               <span className="text-xs text-red-500">خصم: {item.discount_per_item.toLocaleString()} {currency}</span>
@@ -465,16 +512,38 @@ export default function OrderDetailsView({ orderId, onClose }: Props) {
                   <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${PAY_LOOK[value('payment_status')] ?? 'bg-gray-100 text-gray-600'}`}>{value('payment_status')}</span>
                 </div>
                 <dl className="space-y-1.5 px-5 py-4 text-sm">
-                  <div className="flex justify-between"><dt>المجموع الجزئي <span className="text-xs text-gray-400">({money.units.toLocaleString()} نسخة)</span></dt><dd data-testid="money-subtotal">{money.subtotal.toLocaleString()} {currency}</dd></div>
-                  <div className="flex justify-between">
-                    <dt>الخصم {order.coupons?.code && <span className="font-mono text-xs text-amber-600">({order.coupons.code})</span>}</dt>
-                    <dd className={money.discount > 0 ? 'text-red-500' : 'text-gray-400'} data-testid="money-discount">{money.discount > 0 ? `- ${money.discount.toLocaleString()} ${currency}` : '—'}</dd>
+                  <div className="flex justify-between gap-3">
+                    <dt>المجموع الجزئي <span className="text-xs text-gray-400" data-testid="money-subtotal-terms">({disc ? subtotalExplanation(disc, currency, fmtMoney) : `${money.units.toLocaleString()} نسخة`})</span></dt>
+                    <dd className="flex-shrink-0" data-testid="money-subtotal">{fmtMoney(disc?.subtotal ?? money.subtotal)} {currency}</dd>
                   </div>
-                  <div className="flex justify-between"><dt>الشحن {addr?.governorate && <span className="text-xs text-gray-400">({addr.governorate})</span>}</dt><dd data-testid="money-shipping">{money.shipping.toLocaleString()} {currency}</dd></div>
+                  <div className="flex justify-between">
+                    <dt>الخصم {order.coupons?.code && !disc?.groups.some((g) => g.kind === 'coupon') && <span className="font-mono text-xs text-amber-600">({order.coupons.code})</span>}</dt>
+                    <dd className={(disc?.totalDiscount ?? money.discount) > 0 ? 'text-red-500' : 'text-gray-400'} data-testid="money-discount">
+                      {(disc?.totalDiscount ?? money.discount) > 0 ? `- ${fmtMoney(disc?.totalDiscount ?? money.discount)} ${currency}` : '—'}
+                    </dd>
+                  </div>
+                  {disc?.groups.map((g) => (
+                    <div key={g.key} className="flex justify-between gap-3 pe-3 text-xs text-gray-600" data-testid="money-discount-row" data-kind={g.kind}>
+                      <dt className="min-w-0 break-words">
+                        <span className="font-semibold text-gray-700" data-testid="money-discount-title">{g.title}</span>
+                        <span className="text-gray-400"> — {g.detail}{g.copies > 0 ? ` · ${g.copies.toLocaleString()} نسخة` : ''}</span>
+                      </dt>
+                      <dd className="flex-shrink-0 text-red-500" data-testid="money-discount-amount">- {fmtMoney(g.amount)} {currency}</dd>
+                    </div>
+                  ))}
+                  <div className="flex justify-between">
+                    <dt>الشحن {addr?.governorate && <span className="text-xs text-gray-400">({addr.governorate})</span>}{disc?.freeShippingCoupon && <span className="text-xs text-emerald-600" data-testid="money-free-shipping"> — شحن مجاني بكوبون{order.coupons?.code ? ` «${order.coupons.code}»` : ''}</span>}</dt>
+                    <dd data-testid="money-shipping">{money.shipping.toLocaleString()} {currency}</dd>
+                  </div>
                   <div className="flex justify-between border-t border-gray-100 pt-2 text-base font-black text-gray-900"><dt>الإجمالي</dt><dd className="text-blue-700" data-testid="money-total">{money.total.toLocaleString()} {currency}</dd></div>
                   <div className="flex justify-between pt-1 text-gray-500"><dt>المدفوع</dt><dd data-testid="money-paid">{money.paid.toLocaleString()} {currency}</dd></div>
                   <div className="flex justify-between text-gray-500"><dt>المتبقي</dt><dd data-testid="money-remaining">{money.remaining.toLocaleString()} {currency}</dd></div>
                 </dl>
+                {disc?.inferred && (
+                  <p className="border-t border-gray-50 px-5 py-2.5 text-[11px] leading-5 text-gray-400" data-testid="money-inferred-note">
+                    اسم العرض مستنتج من العروض اللي كانت شغالة وقت الطلب وأسعار الكتب، لأن الطلب بيحفظ السعر بعد الخصم بس.
+                  </p>
+                )}
                 <div className="border-t border-gray-100 px-5 py-3.5">
                   <p className="mb-2 text-xs font-bold text-gray-500">حالة الدفع</p>
                   <div className="flex flex-wrap gap-2" role="group" aria-label="حالة الدفع">

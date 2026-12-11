@@ -82,7 +82,7 @@ export interface Order {
     avatar_url?: string | null;
   } | null;
   countries?: { name: string; currency_symbol: string } | null;
-  coupons?: { code: string } | null;
+  coupons?: { code: string; type?: string | null; value?: number | null } | null;
   payment_methods?: { method_name: string; provider?: string | null } | null;
   shipping_companies?: { company_name: string; logo_url?: string | null } | null;
   order_items?: OrderItem[];
@@ -268,7 +268,7 @@ export const ORDER_DETAIL_SELECT = `
           customer_edited_at,
           profiles(id, full_name, phone, avatar_url),
           countries(name, currency_symbol),
-          coupons(code),
+          coupons(code, type, value),
           payment_methods(method_name, provider),
           shipping_companies(company_name, logo_url),
           order_items(

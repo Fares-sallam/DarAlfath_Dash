@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Order } from '@/hooks/useOrders';
-import { APP_STORES, FIT_LEVELS, FIT_MIN_SCALE, FIT_SCRIPT, FIT_USABLE_HEIGHT_MM, SHOP_SITE, SHOP_STORE_LINK, addressLine, buildInvoiceHtml, invoiceFigures, invoiceNumberOf } from './invoice';
-import { qrRows } from './invoiceQr';
+import { createHash } from 'node:crypto';
+import { APP_STORES, STORE_LOGO_COLOURS, STORE_LOGO_PATHS, FIT_LEVELS, FIT_MIN_SCALE, FIT_SCRIPT, FIT_USABLE_HEIGHT_MM, QR_IMAGE, QR_TARGET, SHOP_STORE_LINK, addressLine, buildInvoiceHtml, invoiceFigures, invoiceNumberOf } from './invoice';
 
 const order = (over: Partial<Order> = {}): Order => ({
   id: 'ORD-20260101-test01',
@@ -168,25 +168,20 @@ describe('the contact box (bottom right, beside the totals)', () => {
     expect(hostile).not.toContain('<script>alert(1)</script>');
     expect(/data-testid="invoice-contact-phone">([^<]*)</.exec(hostile)?.[1]).toBe('(1)0100');
   });
-  it('the QR card: the words first (so the code sits on the left of a right-to-left page), and the code opens the main domain', () => {
+  it('the QR card: the words first (so the code sits on the left of a right-to-left page), then the owner\'s own branded code', () => {
     const card = /<div class="qrcard"[\s\S]*?<\/div>\s*<\/div>/.exec(box)?.[0] ?? '';
     expect(card).toContain('<b>امسح الكود واكتشف إصداراتنا</b>');
     expect(card).toContain('وحمّل التطبيق الخاص بنا');
     expect(card.indexOf('class="qrtext"')).toBeLessThan(card.indexOf('class="qrbox"'));
-    expect(SHOP_SITE).toBe('https://darolfath.com');
-    expect(card).toContain('data-testid="invoice-qr" data-url="https://darolfath.com"');
+    expect(QR_IMAGE).toBe('/branding/qr-darolfath.svg');
+    expect(QR_TARGET).toBe('https://darolfath.com/ar');
+    expect(card).toContain(`data-testid="invoice-qr" data-url="${QR_TARGET}"`);
+    expect(card).toContain(`<img class="qr" src="${QR_IMAGE}" alt="رمز QR لموقع دار الفتح" />`);
     expect(box).toContain('حمّل تطبيق دار الفتح وتصفّح إصداراتنا الإلكترونية');
   });
-  it('the code drawn is the code of that address (not of something else, not an empty box)', () => {
-    const svg = /<svg class="qr"[\s\S]*?<\/svg>/.exec(box)?.[0] ?? '';
-    const size = Number(/viewBox="0 0 (\d+) /.exec(svg)?.[1]) - 8;
-    const dark = new Set<string>();
-    for (const m of (/<path d="([^"]*)"/.exec(svg)?.[1] ?? '').matchAll(/M(\d+) (\d+)h(\d+)v1h-\d+z/g)) {
-      for (let i = 0; i < Number(m[3]); i++) dark.add(`${Number(m[2]) - 4},${Number(m[1]) - 4 + i}`);
-    }
-    const want = qrRows(SHOP_SITE);
-    expect(size).toBe(want.length);
-    want.forEach((row, y) => row.forEach((on, x) => expect(dark.has(`${y},${x}`)).toBe(on)));
+  it('is one picture of the code, not a drawing made here (the old generated code is gone)', () => {
+    expect(box.match(/<img /g)).toHaveLength(1);
+    expect(box).not.toContain('<svg class="qr"');
   });
   it('shows three badges, Apple then Google then Huawei, each as a small first line and the store name', () => {
     expect(APP_STORES.map((x) => [x.key, x.line, x.name])).toEqual([
@@ -196,15 +191,37 @@ describe('the contact box (bottom right, beside the totals)', () => {
     ]);
     const badges = [...box.matchAll(/<span class="badge" data-store="(\w+)">[\s\S]*?<small>([^<]+)<\/small><b>([^<]+)<\/b>/g)].map((m) => [m[1], m[2], m[3]]);
     expect(badges).toEqual(APP_STORES.map((x) => [x.key, x.line, x.name]));
-    expect(box.match(/class="ico"/g)).toHaveLength(3); // each badge has its download icon
+  });
+  it('each badge has its own company logo beside its name: the apple, the Google Play triangle, the Huawei flower', () => {
+    const badge = (key: string) => new RegExp(`<span class="badge" data-store="${key}">(<svg class="logo"[\\s\\S]*?</svg>)<span class="bt">`).exec(box)?.[1] ?? '';
+    const fills = (svg: string) => [...svg.matchAll(/<path fill="(#[0-9A-F]{6})" d="([^"]+)"\/>/g)].map((m) => [m[1], m[2]]);
+    const apple = fills(badge('apple'));
+    expect(apple).toEqual([[STORE_LOGO_COLOURS.apple, STORE_LOGO_PATHS.apple]]);
+    const google = fills(badge('google'));
+    expect(google.map((g) => g[0])).toEqual([STORE_LOGO_COLOURS.googleBlue, STORE_LOGO_COLOURS.googleGreen, STORE_LOGO_COLOURS.googleYellow, STORE_LOGO_COLOURS.googleRed]);
+    expect(new Set(google.map((g) => g[0])).size).toBe(4); // four pieces, four different colours
+    expect(google.map((g) => g[1])).toEqual([STORE_LOGO_PATHS.googleBlue, STORE_LOGO_PATHS.googleGreen, STORE_LOGO_PATHS.googleYellow, STORE_LOGO_PATHS.googleRed]);
+    expect(fills(badge('huawei'))).toEqual([[STORE_LOGO_COLOURS.huawei, STORE_LOGO_PATHS.huawei]]);
+    for (const key of ['apple', 'google', 'huawei']) expect(badge(key)).toContain('viewBox="0 0 24 24" aria-hidden="true"');
+    expect(box.match(/<svg class="logo"/g)).toHaveLength(3);
+  });
+  it('the logo shapes are exactly the ones taken from Simple Icons (a changed or redrawn logo fails here)', () => {
+    const sha = (t: string) => createHash('sha256').update(t).digest('hex');
+    expect(sha(STORE_LOGO_PATHS.apple)).toBe('1fec640b1cda6f0aa44b59ad34554a3e827a5c1cd494c2d1a2855dad2d7643cb');
+    expect(sha(STORE_LOGO_PATHS.huawei)).toBe('0f158b49ec9e37520d77e8b121a9e21021b94c8b72b00f88a6d61585ae7bd33c');
+    expect(sha([STORE_LOGO_PATHS.googleBlue, STORE_LOGO_PATHS.googleGreen, STORE_LOGO_PATHS.googleYellow, STORE_LOGO_PATHS.googleRed].join('|'))).toBe('029aa06b4267b830a2abbbc18e6e536a61f11060894c275c1eae67239ba3c13e');
+  });
+  it('the logos are drawn on the badge itself: no picture file, no outside address', () => {
+    for (const logo of box.match(/<svg class="logo"[\s\S]*?<\/svg>/g) ?? []) expect(logo).not.toMatch(/<image|href=|src=|url\(|<style|<script/);
   });
   it('the QR address itself is not printed as words (the store link is the only address in words)', () => {
     const shown = box.replace(/data-url="[^"]*"/, '').replace(/xmlns="[^"]*"/g, '');
-    expect(shown.match(/darolfath/gi)).toHaveLength(1); // darolfath.com/store, once
+    expect(shown.match(/darolfath/gi)).toHaveLength(2); // darolfath.com/store, and the picture's own file name
     expect(shown).not.toMatch(/https?:\/\//);
   });
-  it('is all plain markup and vector drawing: no image, no link, no network', () => {
-    expect(box).not.toMatch(/<img|href=|src=|url\(/);
+  it('is plain markup and one local picture: no link, no remote picture, no script', () => {
+    expect(box).not.toMatch(/href=|url\(|<script/);
+    expect([...box.matchAll(/src="([^"]*)"/g)].map((m) => m[1])).toEqual([QR_IMAGE]);
   });
   it('is printed whatever the order holds (no items, a long note)', () => {
     for (const o of [order({ order_items: [] }), order({ notes: 'ملاحظة '.repeat(200) })]) {
@@ -221,10 +238,11 @@ function runFit(heightAt: (level: number, zoom: number) => number, cap = 1002) {
   const page = { getBoundingClientRect: () => ({ height: heightAt(Number(attrs['data-density'] ?? 0), Number(sheet.style.zoom || 1)) }) };
   const probe = { getBoundingClientRect: () => ({ height: cap }) };
   const els: Record<string, unknown> = { '.page': page, '.sheet': sheet, '.cap': probe };
-  const doc = { documentElement: { setAttribute: (k: string, v: string) => { attrs[k] = v; } }, querySelector: (q: string) => els[q] ?? null };
+  const vars: Record<string, string> = {};
+  const doc = { documentElement: { setAttribute: (k: string, v: string) => { attrs[k] = v; }, style: { setProperty: (k: string, v: string) => { vars[k] = v; } } }, querySelector: (q: string) => els[q] ?? null };
   const win = { addEventListener: (ev: string, fn: () => void) => { listeners[ev] = fn; } };
   new Function('document', 'window', FIT_SCRIPT)(doc, win);
-  return { attrs, sheet, listeners, used: () => page.getBoundingClientRect().height };
+  return { attrs, sheet, vars, listeners, used: () => page.getBoundingClientRect().height };
 }
 /** A page that is `h0` tall at the normal layout, and loses height as the denser layouts and the zoom kick in (like the real one). */
 const pageOf = (h0: number) => (level: number, zoom: number) => h0 * [1, 0.88, 0.74][level] * zoom;
@@ -240,6 +258,7 @@ describe('one page, however big the order (the fit script printed with the invoi
     expect(FIT_USABLE_HEIGHT_MM).toBeLessThanOrEqual(297 - 12 - 16); // the A4 page less its margins
     expect(() => new Function('document', 'window', FIT_SCRIPT)).not.toThrow(); // valid JavaScript
     expect(FIT_SCRIPT).not.toMatch(/fetch|XMLHttpRequest|import\(|eval\(|innerHTML|document\.write|localStorage/);
+    expect(html).toContain('width: calc(var(--qr) / var(--z, 1))'); // the code keeps its printed size under the zoom
   });
   it('the sheet lives inside a page exactly as wide as the printable area', () => {
     const html = buildInvoiceHtml(order());
@@ -251,6 +270,7 @@ describe('one page, however big the order (the fit script printed with the invoi
     const r = runFit(pageOf(800));
     expect(r.attrs).toMatchObject({ 'data-density': '0', 'data-scale': '1', 'data-fit': 'one-page' });
     expect(r.sheet.style.zoom).toBe('');
+    expect(r.vars['--z']).toBe('1');
   });
   it('takes the gentlest step that fits: first the tighter layouts, and only then a shrink', () => {
     expect(runFit(pageOf(1100)).attrs).toMatchObject({ 'data-density': '1', 'data-scale': '1', 'data-fit': 'one-page' }); // 1100*0.88 = 968
@@ -261,6 +281,9 @@ describe('one page, however big the order (the fit script printed with the invoi
     expect(Number(shrunk.attrs['data-scale'])).toBeLessThan(0.95);
     expect(shrunk.attrs['data-fit']).toBe('one-page');
     expect(shrunk.used()).toBeLessThanOrEqual(1002);
+    // the zoom is published to the stylesheet, so the QR code can keep its printed size instead of shrinking with the page
+    expect(Number(shrunk.vars['--z'])).toBe(Number(shrunk.sheet.style.zoom));
+    expect(Number(shrunk.vars['--z'])).toBeLessThan(1);
   });
   it('never shrinks below the smallest readable size; a bigger order than that honestly runs on to a second page', () => {
     const r = runFit(pageOf(3000));
@@ -303,10 +326,12 @@ describe('one page, however big the order (the fit script printed with the invoi
     r.listeners.beforeprint();
     expect(r.attrs).toMatchObject({ 'data-density': '0', 'data-scale': '1', 'data-fit': 'one-page' });
     expect(r.sheet.style.zoom).toBe('');
+    expect(r.vars['--z']).toBe('1');
   });
   it('does nothing (and does not throw) when the page is not laid out yet or its parts are missing', () => {
     const hidden = runFit(() => 5000, 0);
     expect(hidden.attrs).toEqual({});
+    expect(hidden.vars).toEqual({}); // nothing is published either
     expect(hidden.sheet.style.zoom).toBeUndefined();
     const els: Record<string, unknown> = {};
     expect(() => new Function('document', 'window', FIT_SCRIPT)({ documentElement: { setAttribute() {} }, querySelector: (q: string) => els[q] ?? null }, { addEventListener() {} })).not.toThrow();

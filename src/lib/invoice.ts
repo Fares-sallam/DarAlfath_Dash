@@ -6,7 +6,6 @@ import { fmtDateTime } from '@/lib/reports/format';
 import { printHtml } from '@/lib/reports/pdf';
 import { escapeHtml } from '@/lib/utils';
 import { patternDefsSvg, patternStripSvg } from '@/lib/invoicePattern';
-import { qrSvg } from '@/lib/invoiceQr';
 import { cleanShopPhone, fetchShopPhone } from '@/lib/invoiceShop';
 
 const esc = escapeHtml;
@@ -94,8 +93,12 @@ const money = (value: number, currency: string) =>
 
 const PAYMENT_STATUS_TONE: Record<string, string> = { 'مدفوع': 'good', 'معلق': 'warn', 'فشل': 'bad', 'مسترد': 'muted' };
 
-/** The shop's main address: the QR code on the invoice opens it. */
-export const SHOP_SITE = 'https://darolfath.com';
+/**
+ * The shop's own QR code (the owner's branded file, byte for byte: navy-to-green rounded modules, the logo in the middle). It is read as
+ * https://darolfath.com/ar, an old address the site sends on to the main page (https://darolfath.com).
+ */
+export const QR_IMAGE = '/branding/qr-darolfath.svg';
+export const QR_TARGET = 'https://darolfath.com/ar';
 /** The shop's own page, printed in the box as the store link (the QR opens the main address, where the app links are). */
 export const SHOP_STORE_LINK = 'darolfath.com/store';
 
@@ -130,6 +133,7 @@ export const FIT_SCRIPT = `(function () {
   function apply(level, z) {
     root.setAttribute('data-density', String(level));
     root.setAttribute('data-scale', String(Math.round(z * 100) / 100));
+    root.style.setProperty('--z', String(z));
     // zoom keeps the sheet exactly as wide as the page, so the same words simply get more room on each line
     sheet.style.zoom = z === 1 ? '' : String(z);
   }
@@ -160,7 +164,27 @@ export const APP_STORES = [
 
 const PHONE_ICON = '<svg class="ico2" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.6 3.5h2.7l1.4 4-1.8 1.3a11 11 0 0 0 5.8 5.8l1.3-1.8 4 1.4v2.7a2 2 0 0 1-2.2 2A15.5 15.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 const GLOBE_ICON = '<svg class="ico2" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.9 5.2 3.9 8.5s-1.3 6.1-3.9 8.5c-2.6-2.4-3.9-5.2-3.9-8.5S9.4 5.9 12 3.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
-const DOWNLOAD_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="4.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.2v7.3M8.7 11.6l3.3 3.3 3.3-3.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+/**
+ * The three stores' logos, one in each badge: Apple's apple, Google Play's triangle (its four pieces in its four colours) and Huawei's
+ * flower, drawn as small vectors (24 x 24). The shapes come from Simple Icons (CC0); the logos themselves are trademarks of Apple Inc.,
+ * Google LLC and Huawei Technologies Co., Ltd., printed only to say that the app is on their stores.
+ */
+export const STORE_LOGO_PATHS = {
+  apple: 'M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701',
+  googleBlue: 'M1.337.924a1.486 1.486 0 0 0-.112.568v21.017c0 .217.045.419.124.6l11.155-11.087L1.337.924z',
+  googleGreen: 'M13.544 10.989l3.258-3.238L3.45.195a1.466 1.466 0 0 0-.946-.179l11.04 10.973z',
+  googleYellow: 'M22.018 13.298l-3.919 2.218-3.515-3.493 3.543-3.521 3.891 2.202a1.49 1.49 0 0 1 0 2.594z',
+  googleRed: 'M13.544 13.056l-11 10.933c.298.036.612-.016.906-.183l13.324-7.54-3.23-3.21z',
+  huawei: 'M3.67 6.14S1.82 7.91 1.72 9.78v.35c.08 1.51 1.22 2.4 1.22 2.4 1.83 1.79 6.26 4.04 7.3 4.55 0 0 .06.03.1-.01l.02-.04v-.04C7.52 10.8 3.67 6.14 3.67 6.14zM9.65 18.6c-.02-.08-.1-.08-.1-.08l-7.38.26c.8 1.43 2.15 2.53 3.56 2.2.96-.25 3.16-1.78 3.88-2.3.06-.05.04-.09.04-.09zm.08-.78C6.49 15.63.21 12.28.21 12.28c-.15.46-.2.9-.21 1.3v.07c0 1.07.4 1.82.4 1.82.8 1.69 2.34 2.2 2.34 2.2.7.3 1.4.31 1.4.31.12.02 4.4 0 5.54 0 .05 0 .08-.05.08-.05v-.06c0-.03-.03-.05-.03-.05zM9.06 3.19a3.42 3.42 0 00-2.57 3.15v.41c.03.6.16 1.05.16 1.05.66 2.9 3.86 7.65 4.55 8.65.05.05.1.03.1.03a.1.1 0 00.06-.1c1.06-10.6-1.11-13.42-1.11-13.42-.32.02-1.19.23-1.19.23zm8.299 2.27s-.49-1.8-2.44-2.28c0 0-.57-.14-1.17-.22 0 0-2.18 2.81-1.12 13.43.01.07.06.08.06.08.07.03.1-.03.1-.03.72-1.03 3.9-5.76 4.55-8.64 0 0 .36-1.4.02-2.34zm-2.92 13.07s-.07 0-.09.05c0 0-.01.07.03.1.7.51 2.85 2 3.88 2.3 0 0 .16.05.43.06h.14c.69-.02 1.9-.37 3-2.26l-7.4-.25zm7.83-8.41c.14-2.06-1.94-3.97-1.94-3.98 0 0-3.85 4.66-6.67 10.8 0 0-.03.08.02.13l.04.01h.06c1.06-.53 5.46-2.77 7.28-4.54 0 0 1.15-.93 1.21-2.42zm1.52 2.14s-6.28 3.37-9.52 5.55c0 0-.05.04-.03.11 0 0 .03.06.07.06 1.16 0 5.56 0 5.67-.02 0 0 .57-.02 1.27-.29 0 0 1.56-.5 2.37-2.27 0 0 .73-1.45.17-3.14z',
+} as const;
+export const STORE_LOGO_COLOURS = { apple: '#111111', googleBlue: '#00A0FF', googleGreen: '#00E176', googleYellow: '#FFD400', googleRed: '#FF3A44', huawei: '#C7000B' } as const;
+const logoSvg = (parts: Array<keyof typeof STORE_LOGO_PATHS>) =>
+  `<svg class="logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${parts.map((k) => `<path fill="${STORE_LOGO_COLOURS[k]}" d="${STORE_LOGO_PATHS[k]}"/>`).join('')}</svg>`;
+const STORE_LOGOS = {
+  apple: logoSvg(['apple']),
+  google: logoSvg(['googleBlue', 'googleGreen', 'googleYellow', 'googleRed']),
+  huawei: logoSvg(['huawei']),
+} as const;
 
 /**
  * The invoice's own number: the one typed in the order window, or the order number when none was typed (blank counts as none).
@@ -230,10 +254,10 @@ export function buildInvoiceHtml(order: Order, options: InvoiceOptions = {}): st
       </div>
       <div class="qrcard" data-testid="invoice-qrcard">
         <div class="qrtext"><b>امسح الكود واكتشف إصداراتنا</b><span>وحمّل التطبيق الخاص بنا</span></div>
-        <div class="qrbox" data-testid="invoice-qr" data-url="${SHOP_SITE}">${qrSvg(SHOP_SITE, 'رمز QR لموقع دار الفتح')}</div>
+        <div class="qrbox" data-testid="invoice-qr" data-url="${QR_TARGET}"><img class="qr" src="${QR_IMAGE}" alt="رمز QR لموقع دار الفتح" /></div>
       </div>
       <p class="getapp">حمّل تطبيق دار الفتح وتصفّح إصداراتنا الإلكترونية</p>
-      <div class="badges">${APP_STORES.map((st) => `<span class="badge" data-store="${st.key}">${DOWNLOAD_ICON}<span class="bt"><small>${st.line}</small><b>${st.name}</b></span></span>`).join('')}</div>
+      <div class="badges">${APP_STORES.map((st) => `<span class="badge" data-store="${st.key}">${STORE_LOGOS[st.key]}<span class="bt"><small>${st.line}</small><b>${st.name}</b></span></span>`).join('')}</div>
     </aside>`;
 
   return `<!DOCTYPE html>
@@ -320,12 +344,13 @@ export function buildInvoiceHtml(order: Order, options: InvoiceOptions = {}): st
   .qrcard { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--navy); color: #fff; border-radius: 12px; padding: 9px 12px 9px 9px; }
   .qrtext b { display: block; font-size: 12.5px; font-weight: 700; line-height: 1.55; }
   .qrtext span { display: block; margin-top: 2px; font-size: 10px; line-height: 1.6; color: var(--mint); }
-  .qrbox { flex: 0 0 auto; width: 22mm; height: 22mm; padding: 1.6mm; background: #fff; border-radius: 8px; }
+  /* the code keeps its real printed size (24 / 22 / 20 mm) even when the page is zoomed down to fit: a smaller code would not scan */
+  .qrbox { --qr: 24mm; flex: 0 0 auto; width: calc(var(--qr) / var(--z, 1)); height: calc(var(--qr) / var(--z, 1)); background: #fff; border-radius: 8px; overflow: hidden; }
   .qrbox .qr { display: block; width: 100%; height: 100%; }
   .getapp { margin: 8px 0 5px; font-size: 10px; font-weight: 700; color: var(--navy); }
   .badges { display: flex; gap: 5px; }
   .badge { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; border: 1px solid var(--navy); border-radius: 8px; padding: 3px 5px; background: #fff; color: var(--navy); direction: ltr; }
-  .badge .ico { width: 12px; height: 12px; flex: none; color: var(--teal); }
+  .badge .logo { width: 16px; height: 16px; flex: none; }
   .badge small { display: block; font: 500 6.5px/1.25 'DIN Next LT Arabic', Tahoma, Arial, sans-serif; color: var(--muted); letter-spacing: .1px; white-space: nowrap; }
   .badge b { display: block; font: 700 9.5px/1.25 'DIN Next LT Arabic', Tahoma, Arial, sans-serif; white-space: nowrap; }
   .totals { width: 54%; flex: none; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; break-inside: avoid; }
@@ -355,7 +380,7 @@ export function buildInvoiceHtml(order: Order, options: InvoiceOptions = {}): st
   html[data-density="1"] th { padding: 6px 7px; } html[data-density="1"] td { padding: 5px 7px; } html[data-density="1"] table { margin-bottom: 9px; }
   html[data-density="1"] .trow { padding: 5px 12px; } html[data-density="1"] .trow.grand { padding: 8px 12px; }
   html[data-density="1"] .reach { margin-bottom: 6px; } html[data-density="1"] .reach b { font-size: 11px; }
-  html[data-density="1"] .qrcard { padding: 7px 10px 7px 7px; } html[data-density="1"] .qrbox { width: 19mm; height: 19mm; } html[data-density="1"] .getapp { margin: 6px 0 4px; }
+  html[data-density="1"] .qrcard { padding: 7px 10px 7px 7px; } html[data-density="1"] .qrbox { --qr: 22mm; } html[data-density="1"] .getapp { margin: 6px 0 4px; }
   html[data-density="1"] .notes { margin-top: 8px; padding: 6px 12px; } html[data-density="1"] .thanks { margin-top: 10px; }
 
   /* the edition sits beside the title instead of under it (a set's contents stay under it) */
@@ -374,10 +399,10 @@ export function buildInvoiceHtml(order: Order, options: InvoiceOptions = {}): st
   /* the contact box at its smallest: a slimmer card and smaller badges */
   html[data-density="2"] .contact h2 { margin-bottom: 4px; font-size: 10.5px; }
   html[data-density="2"] .reach { margin-bottom: 4px; gap: 2px 12px; } html[data-density="2"] .reach b { font-size: 9.5px; } html[data-density="2"] .reach .ico2 { width: 10px; height: 10px; }
-  html[data-density="2"] .qrcard { padding: 5px 8px 5px 5px; border-radius: 9px; } html[data-density="2"] .qrbox { width: 15mm; height: 15mm; padding: 1mm; border-radius: 6px; }
+  html[data-density="2"] .qrcard { padding: 5px 8px 5px 5px; border-radius: 9px; } html[data-density="2"] .qrbox { --qr: 20mm; border-radius: 6px; }
   html[data-density="2"] .qrtext b { font-size: 10.5px; line-height: 1.45; } html[data-density="2"] .qrtext span { font-size: 8.5px; line-height: 1.5; }
   html[data-density="2"] .getapp { margin: 4px 0 3px; font-size: 8.5px; }
-  html[data-density="2"] .badge { padding: 2px 4px; gap: 3px; border-radius: 6px; } html[data-density="2"] .badge .ico { width: 10px; height: 10px; } html[data-density="2"] .badge small { font-size: 5.8px; } html[data-density="2"] .badge b { font-size: 8.5px; }
+  html[data-density="2"] .badge { padding: 2px 4px; gap: 3px; border-radius: 6px; } html[data-density="2"] .badge .logo { width: 13px; height: 13px; } html[data-density="2"] .badge small { font-size: 5.8px; } html[data-density="2"] .badge b { font-size: 8.5px; }
   html[data-density="2"] .notes { margin-top: 6px; padding: 4px 10px; font-size: 9px; } html[data-density="2"] .thanks { margin-top: 6px; } html[data-density="2"] .thanks b { font-size: 10.5px; } html[data-density="2"] .thanks span { margin-top: 0; font-size: 9px; }
   @media screen { body { padding: 24px 16px; } }
 </style>

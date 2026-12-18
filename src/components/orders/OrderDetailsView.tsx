@@ -186,6 +186,17 @@ export default function OrderDetailsView({ orderId, onClose }: Props) {
     return country ? [...lines, country] : lines;
   })();
 
+  const [idCopied, setIdCopied] = useState(false);
+  const copyOrderId = async () => {
+    if (await copyText(order?.id ?? orderId)) {
+      setIdCopied(true);
+      toast.success('تم نسخ رقم الطلب');
+      window.setTimeout(() => setIdCopied(false), 1800);
+    } else {
+      toast.error('تعذّر النسخ');
+    }
+  };
+
   const copyAddress = async () => {
     const text = [...addressLines, customerPhone].filter(Boolean).join('\n');
     if (await copyText(text)) toast.success('تم نسخ العنوان');
@@ -228,6 +239,16 @@ export default function OrderDetailsView({ orderId, onClose }: Props) {
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <h1 className="font-mono text-xl font-black text-gray-800" dir="ltr" data-testid="order-title">{order?.id ?? orderId}</h1>
+              <button
+                type="button"
+                onClick={() => void copyOrderId()}
+                className="rounded-md p-1 text-gray-400 hover:bg-blue-50 hover:text-blue-600"
+                title="نسخ رقم الطلب"
+                aria-label="نسخ رقم الطلب"
+                data-testid="order-id-copy"
+              >
+                {idCopied ? <Check size={15} className="text-green-600" /> : <Copy size={15} />}
+              </button>
               {order && (
                 <>
                   <DropdownMenu dir="rtl">

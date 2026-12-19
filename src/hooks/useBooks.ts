@@ -273,7 +273,7 @@ function summarizeVariants(variants: ReturnType<typeof normalizeVariant>[]) {
   };
 }
 
-async function resolveCountryId(selectedCountryId?: string | null): Promise<string | null> {
+export async function resolveCountryId(selectedCountryId?: string | null): Promise<string | null> {
   if (selectedCountryId) return selectedCountryId;
 
   const { data, error } = await supabase

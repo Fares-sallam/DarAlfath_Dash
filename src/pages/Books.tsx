@@ -10,7 +10,9 @@ import ReportDownloadButton from '@/components/reports/ReportDownloadButton';
 import BooksExportButton from '@/components/books/BooksExportButton';
 import { BOOKS_REPORT_GROUPS, buildBooksReport } from '@/lib/reports/builders/books';
 import BundleComposer from '@/components/features/BundleComposer';
-import HideBookDialog from '@/components/features/HideBookDialog';import RemoveVariantDialog, { type RemoveVariantPrompt } from '@/components/features/RemoveVariantDialog';
+import HideBookDialog from '@/components/features/HideBookDialog';
+import BundlePriceShiftDialog from '@/components/features/BundlePriceShiftDialog';
+import RemoveVariantDialog, { type RemoveVariantPrompt } from '@/components/features/RemoveVariantDialog';
 import { iapProductIdError } from '@/lib/iap';
 import { EBOOK_MESSAGES, checkEbookFile, megabytes } from '@/lib/ebookFile';
 import {
@@ -51,7 +53,7 @@ import { toast } from 'sonner';
 import { storefrontBookUrl } from '@/lib/storefront';
 import {
   useProducts, useBookSeries,
-  useUpsertProduct, useDeleteProduct, useToggleProductStatus, loadHideBookPlan,
+  useUpsertProduct, useDeleteProduct, useToggleProductStatus, loadHideBookPlan, resolveCountryId,
   useProductImages, useDeleteProductImage, useSetPrimaryImage, useSetImageEdition,
   uploadCoverImage, uploadEbookFileWithProgress, uploadProductImage,
   getEbookSignedUrl,
@@ -66,6 +68,8 @@ import { bookInNode, indexNodes, linksFromProduct } from '@/lib/bookPlacement';
 import { CHIP_STYLE, PlacementChips } from '@/components/catalog/PlacementChips';
 import BookPlacementPicker from '@/components/books/BookPlacementPicker';
 import { useCountry } from '@/contexts/CountryContext';
+import { bookPricesLanded, loadBundlePricePlan, useApplyBundlePriceShifts, type BookPriceInput } from '@/hooks/useBundlePriceShift';
+import { formatAmount, type BundleShiftRow } from '@/lib/bundlePriceShift';
 
 interface VariantForm {
   _key: string;
@@ -683,6 +687,27 @@ export default function Books() {
   // a gate.
   const [hidePrompt, setHidePrompt] = useState<{ product: Product; plan: HideBookPlan } | null>(null);
 
+  // Saving a changed selling price of a book that sits inside bundles asks, before anything is saved, whether the bundles'
+  // prices follow by the same amount (see BundlePriceShiftDialog). The save waits on the answer through a promise.
+  type ShiftAnswer = { kind: 'apply'; rows: BundleShiftRow[] } | { kind: 'keep' } | { kind: 'cancel' };
+  const [shiftPrompt, setShiftPrompt] = useState<{ bookTitle: string; rows: BundleShiftRow[] } | null>(null);
+  const shiftResolver = useRef<((answer: ShiftAnswer) => void) | null>(null);
+  const [checkingBundles, setCheckingBundles] = useState(false);
+  const applyBundleShifts = useApplyBundlePriceShifts();
+  const askBundleShift = (bookTitle: string, rows: BundleShiftRow[]) =>
+    new Promise<ShiftAnswer>((resolve) => {
+      shiftResolver.current = resolve;
+      setShiftPrompt({ bookTitle, rows });
+    });
+  // Only the first answer counts: a button click closes the dialog, which also reports "closed" a moment later.
+  const answerBundleShift = (answer: ShiftAnswer) => {
+    const resolve = shiftResolver.current;
+    if (!resolve) return;
+    shiftResolver.current = null;
+    setShiftPrompt(null);
+    resolve(answer);
+  };
+
   const handleToggleStatus = async (product: Product) => {
     if (product.is_active && !product.is_bundle) {
       const plan = await loadHideBookPlan(product.id).catch(() => ({ bundles: [] }) as HideBookPlan);
@@ -1297,6 +1322,33 @@ export default function Books() {
       }
     }
 
+    // A saved book whose selling price changed may sit inside bundles: ask about them before anything is uploaded or saved.
+    let shiftAnswer: ShiftAnswer = { kind: 'keep' };
+    let priceInputs: BookPriceInput[] = [];
+    let shiftCountryId: string | null = null;
+    if (editProduct) {
+      const savedIds = new Set((editProduct.product_variants ?? []).map((pv) => pv.id));
+      priceInputs = variants
+        .filter((v) => savedIds.has(v._key))
+        .map((v) => ({ variantId: v._key, bookTitle: form.title, variantName: v.variant_name, to: getVariantSalePrice(v) }));
+      setCheckingBundles(true);
+      let rows: BundleShiftRow[] = [];
+      try {
+        shiftCountryId = await resolveCountryId(selectedCountry?.id);
+        rows = await loadBundlePricePlan(priceInputs, shiftCountryId);
+      } catch (err) {
+        // Saving blind could leave a bundle priced against the old book price without anyone being asked.
+        toast.error(`مقدرتش أتأكد لو الكتاب ده جوه مجموعات، فمحفظتش حاجة. جرّب تاني. (${err instanceof Error ? err.message : 'خطأ غير معروف'})`);
+        return;
+      } finally {
+        setCheckingBundles(false);
+      }
+      if (rows.length > 0) {
+        shiftAnswer = await askBundleShift(form.title, rows);
+        if (shiftAnswer.kind === 'cancel') return;
+      }
+    }
+
     setUploading(true);
 
     let finalCoverUrl = form.cover_url;
@@ -1383,8 +1435,29 @@ export default function Books() {
     };
 
     await upsertMutation.mutateAsync(input);
+    if (shiftAnswer.kind === 'apply' && shiftCountryId) await moveBundlePrices(shiftAnswer.rows, priceInputs, shiftCountryId);
     clearPendingImages();
     setShowModal(false);
+  };
+
+  /** The book is saved; now move the bundles the admin ticked. A failure here never undoes the book: it says so and what to do. */
+  const moveBundlePrices = async (rows: BundleShiftRow[], inputs: BookPriceInput[], countryId: string) => {
+    const many = rows.length > 1;
+    try {
+      // Only on top of a book price that really landed: the save does not fail when its country-price write is refused.
+      if (!(await bookPricesLanded(inputs, countryId))) throw new Error('سعر الكتاب ماتحفظش بالكامل في الدولة دي');
+      const done = await applyBundleShifts.mutateAsync({ countryId, rows });
+      if (done.length === 1 && rows.length === 1) {
+        toast.success(`اتغيّر سعر مجموعة «${rows[0].bundleTitle}» من ${formatAmount(done[0].from)} لـ ${formatAmount(done[0].to)} ${currencySymbol}`);
+      } else {
+        toast.success(`اتغيّرت أسعار ${done.length} مجموعات مع سعر الكتاب`);
+      }
+    } catch (err) {
+      toast.error(
+        `الكتاب اتحفظ، لكن سعر ${many ? 'المجموعات' : 'المجموعة'} ماتغيّرش (${err instanceof Error ? err.message : 'خطأ غير معروف'}). غيّره بإيدك من ${many ? 'المجموعات' : 'المجموعة'} نفسها.`,
+        { duration: 12000 },
+      );
+    }
   };
 
   const handleCopy = async (p: Product) => {
@@ -1434,7 +1507,7 @@ export default function Books() {
     </button>
   );
 
-  const isBusy = upsertMutation.isPending || uploading || ebookPreparing !== null;
+  const isBusy = upsertMutation.isPending || uploading || ebookPreparing !== null || checkingBundles || applyBundleShifts.isPending;
   const hasFilters =
     filterType !== 'الكل' ||
     filterActive !== 'الكل' ||
@@ -2826,6 +2899,14 @@ export default function Books() {
           setRemoveVariantPrompt(null);
         }}
         onCancel={() => setRemoveVariantPrompt(null)}
+      />
+      <BundlePriceShiftDialog
+        bookTitle={shiftPrompt?.bookTitle ?? ''}
+        rows={shiftPrompt?.rows ?? []}
+        currencySymbol={currencySymbol}
+        onApply={(rows) => answerBundleShift({ kind: 'apply', rows })}
+        onKeep={() => answerBundleShift({ kind: 'keep' })}
+        onCancel={() => answerBundleShift({ kind: 'cancel' })}
       />
       <HideBookDialog
         bookTitle={hidePrompt?.product.title ?? ''}

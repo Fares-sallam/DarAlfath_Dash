@@ -561,6 +561,12 @@ export default function OrderDetailsView({ orderId, onClose }: Props) {
                     <dt>الشحن {addr?.governorate && <span className="text-xs text-gray-400">({addr.governorate})</span>}{disc?.freeShippingCoupon && <span className="text-xs text-emerald-600" data-testid="money-free-shipping"> — شحن مجاني بكوبون{order.coupons?.code ? ` «${order.coupons.code}»` : ''}</span>}</dt>
                     <dd data-testid="money-shipping">{money.shipping.toLocaleString()} {currency}</dd>
                   </div>
+                  {money.codFee > 0 && (
+                    <div className="flex justify-between">
+                      <dt>رسوم تحصيل <span className="text-xs text-gray-400">({Number(order.cod_fee_percent).toLocaleString()}% من إجمالي الطلب)</span></dt>
+                      <dd data-testid="money-cod-fee">{fmtMoney(money.codFee)} {currency}</dd>
+                    </div>
+                  )}
                   <div className="flex justify-between border-t border-gray-100 pt-2 text-base font-black text-gray-900"><dt>الإجمالي</dt><dd className="text-blue-700" data-testid="money-total">{money.total.toLocaleString()} {currency}</dd></div>
                   <div className="flex justify-between pt-1 text-gray-500"><dt>المدفوع</dt><dd data-testid="money-paid">{money.paid.toLocaleString()} {currency}</dd></div>
                   <div className="flex justify-between text-gray-500"><dt>المتبقي</dt><dd data-testid="money-remaining">{money.remaining.toLocaleString()} {currency}</dd></div>

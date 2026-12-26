@@ -24,6 +24,13 @@ const order = (over: Partial<Order> = {}): Order => ({
 });
 
 describe('invoiceFigures', () => {
+  it('a cash order\'s collection fee is its own row, outside the total without shipping', () => {
+    const o = order({ total_price: 338.35, shipping_cost: 130, cod_fee: 3.35 });
+    const f = invoiceFigures(o);
+    expect([f.codFee, f.totalWithoutShipping, f.totalWithShipping]).toEqual([3.35, 205, 338.35]);
+    expect(buildInvoiceHtml(o)).toContain('رسوم تحصيل');
+    expect(buildInvoiceHtml(order())).not.toContain('رسوم تحصيل');
+  });
   it('each line is quantity × (price − discount), and the lines add up', () => {
     const f = invoiceFigures(order());
     expect(f.lines.map((l) => l.total)).toEqual([140, 170]);

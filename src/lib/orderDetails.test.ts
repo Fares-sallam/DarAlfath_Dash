@@ -123,7 +123,7 @@ describe('moneySummary', () => {
 
   it('missing or broken numbers do not make NaN', () => {
     const m = moneySummary({ total_price: Number.NaN, shipping_cost: undefined as unknown as number, discount_amount: null as unknown as number, order_items: null });
-    expect(m).toEqual({ subtotal: 0, units: 0, shipping: 0, discount: 0, total: 0, beforeShipping: 0, paid: 0, remaining: 0 });
+    expect(m).toEqual({ subtotal: 0, units: 0, shipping: 0, discount: 0, codFee: 0, total: 0, beforeShipping: 0, paid: 0, remaining: 0 });
   });
 
   it('the total without shipping is the charged total minus shipping, to the piastre, never below zero', () => {

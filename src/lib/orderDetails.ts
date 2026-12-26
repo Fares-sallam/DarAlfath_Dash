@@ -102,6 +102,7 @@ export interface MoneyInput {
   total_price: number;
   shipping_cost: number;
   discount_amount: number;
+  cod_fee?: number;
   status?: string;
   payment_status?: string;
   order_items?: { quantity: number; price_per_item: number; discount_per_item: number }[] | null;
@@ -115,8 +116,10 @@ export interface MoneySummary {
   shipping: number;
   /** The coupon / order discount. */
   discount: number;
+  /** «رسوم تحصيل» (cash on delivery), already inside the total. */
+  codFee: number;
   total: number;
-  /** What the books cost after every discount, without shipping: the charged total minus shipping (never below zero). */
+  /** What the books cost after every discount: the charged total minus shipping and the collection fee (never below zero). */
   beforeShipping: number;
   paid: number;
   remaining: number;
@@ -143,8 +146,9 @@ export function moneySummary(o: MoneyInput): MoneySummary {
     units,
     shipping: num(o.shipping_cost),
     discount: num(o.discount_amount),
+    codFee: num(o.cod_fee),
     total,
-    beforeShipping: Math.max(0, Math.round((total - num(o.shipping_cost)) * 100) / 100),
+    beforeShipping: Math.max(0, Math.round((total - num(o.shipping_cost) - num(o.cod_fee)) * 100) / 100),
     paid,
     remaining,
   };

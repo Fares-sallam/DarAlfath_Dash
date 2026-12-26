@@ -65,6 +65,8 @@ export interface Order {
   total_price: number;
   shipping_cost: number;
   discount_amount: number;
+  cod_fee?: number;
+  cod_fee_percent?: number;
   coupon_id?: string | null;
   payment_method_id?: string | null;
   payment_status: string;
@@ -201,6 +203,8 @@ export function useOrders(filters: OrderFilters = {}) {
           total_price,
           shipping_cost,
           discount_amount,
+          cod_fee,
+          cod_fee_percent,
           coupon_id,
           payment_method_id,
           payment_status,
@@ -259,6 +263,8 @@ export const ORDER_DETAIL_SELECT = `
           total_price,
           shipping_cost,
           discount_amount,
+          cod_fee,
+          cod_fee_percent,
           coupon_id,
           payment_method_id,
           payment_status,

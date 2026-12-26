@@ -35,7 +35,9 @@ export interface InvoiceFigures {
   /** what a coupon took off the order */
   orderDiscount: number;
   shipping: number;
-  /** the order's total without the shipping */
+  /** «رسوم تحصيل» (cash on delivery), inside the total the customer pays */
+  codFee: number;
+  /** the order's total without the shipping (and without the collection fee) */
   totalWithoutShipping: number;
   /** the order's total as the customer pays it */
   totalWithShipping: number;
@@ -64,7 +66,7 @@ const lineOf = (item: OrderItem, index: number): InvoiceLine => {
 };
 
 /** The numbers on the invoice, worked out from the order the same way the order window shows them. */
-export function invoiceFigures(order: Pick<Order, 'order_items' | 'shipping_cost' | 'discount_amount' | 'total_price'>): InvoiceFigures {
+export function invoiceFigures(order: Pick<Order, 'order_items' | 'shipping_cost' | 'discount_amount' | 'total_price' | 'cod_fee'>): InvoiceFigures {
   const lines = (order.order_items ?? []).map(lineOf);
   const shipping = num(order.shipping_cost);
   const totalWithShipping = num(order.total_price);
@@ -73,7 +75,8 @@ export function invoiceFigures(order: Pick<Order, 'order_items' | 'shipping_cost
     itemsTotal: lines.reduce((sum, l) => sum + l.total, 0),
     orderDiscount: num(order.discount_amount),
     shipping,
-    totalWithoutShipping: totalWithShipping - shipping,
+    codFee: num(order.cod_fee),
+    totalWithoutShipping: Math.round((totalWithShipping - shipping - num(order.cod_fee)) * 100) / 100,
     totalWithShipping,
   };
 }
@@ -225,6 +228,7 @@ export function buildInvoiceHtml(order: Order, options: InvoiceOptions = {}): st
     f.orderDiscount > 0 ? trow('minus', `خصم الكوبون${order.coupons?.code ? ` (${esc(order.coupons.code)})` : ''}`, `- ${esc(money(f.orderDiscount, currency))}`) : '',
     trow('sub-total', 'الإجمالي بدون الشحن', esc(money(f.totalWithoutShipping, currency))),
     trow('', 'الشحن', f.shipping > 0 ? esc(money(f.shipping, currency)) : 'مجاني'),
+    f.codFee > 0 ? trow('', 'رسوم تحصيل', esc(money(f.codFee, currency))) : '',
     trow('grand', 'الإجمالي بالشحن', esc(money(f.totalWithShipping, currency))),
   ].join('');
 

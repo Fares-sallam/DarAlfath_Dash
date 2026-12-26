@@ -46,7 +46,8 @@ const MONTHS = [
 ];
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
-const endOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+/** The last millisecond before the next day: the night the clocks go back has 23:00–24:00 twice, and the second one is part of the day too. */
+const endOfDay = (d: Date) => new Date(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() - 1);
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
 /** Parses yyyy-mm-dd as a local calendar day (new Date('yyyy-mm-dd') would be UTC midnight). */

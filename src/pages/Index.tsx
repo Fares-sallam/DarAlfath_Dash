@@ -127,7 +127,7 @@ function KpiCards() {
       value: kpi ? kpi.totalCustomers.toLocaleString() : '—',
       icon: <Users size={20} className="text-purple-600" />,
       bg: 'bg-purple-50',
-      sub: 'عملاء الدولة الحالية',
+      sub: 'اشتروا الشهر ده، بحساب أو من غير',
       route: '/customers',
       hoverRing: 'hover:ring-purple-300',
     },

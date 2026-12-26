@@ -10,10 +10,10 @@ export interface ReportOrderItem {
   price_per_item: number;
   discount_per_item: number | null;
   is_digital: boolean | null;
-  products: { id: string; title: string; author: string | null; cost_price: number | null } | null;
-  product_variants: { variant_name: string } | null;
+  products: { id: string; title: string; author: string | null; cost_price: number | null; cover_url?: string | null } | null;
+  product_variants: { variant_name: string; cost_price?: number | null } | null;
   /** Bundle lines only: the books that left stock for it. */
-  order_item_components: { product_id: string; variant_id: string; quantity: number }[] | null;
+  order_item_components: { product_id: string; variant_id: string; quantity: number; title?: string | null; variant_name?: string | null }[] | null;
 }
 
 export interface ReportOrder {
@@ -25,12 +25,14 @@ export interface ReportOrder {
   total_price: number;
   shipping_cost: number | null;
   discount_amount: number | null;
+  /** «رسوم التحصيل» on a cash-on-delivery order; part of the total. */
+  cod_fee?: number | null;
   coupon_id: string | null;
   shipping_company_id: string | null;
   tracking_number: string | null;
   shipping_address: (ShippingAddress & { email?: string; full_name?: string }) | null;
   created_at: string;
-  profiles: { id: string; full_name: string | null; phone: string | null } | null;
+  profiles: { id: string; full_name: string | null; phone: string | null; avatar_url?: string | null } | null;
   countries: { name: string; currency_symbol: string } | null;
   coupons: { code: string } | null;
   payment_methods: { method_name: string } | null;
@@ -40,17 +42,17 @@ export interface ReportOrder {
 
 const ORDER_SELECT = `
   id, user_id, country_id, status, payment_status, total_price, shipping_cost,
-  discount_amount, coupon_id, shipping_company_id, tracking_number, shipping_address, created_at,
-  profiles(id, full_name, phone),
+  discount_amount, cod_fee, coupon_id, shipping_company_id, tracking_number, shipping_address, created_at,
+  profiles(id, full_name, phone, avatar_url),
   countries(name, currency_symbol),
   coupons(code),
   payment_methods(method_name),
   shipping_companies(company_name),
   order_items(
     product_id, variant_id, quantity, price_per_item, discount_per_item, is_digital,
-    products(id, title, author, cost_price),
-    product_variants(variant_name),
-    order_item_components(product_id, variant_id, quantity)
+    products(id, title, author, cost_price, cover_url),
+    product_variants(variant_name, cost_price),
+    order_item_components(product_id, variant_id, quantity, title, variant_name)
   )
 `;
 
@@ -91,8 +93,32 @@ export async function fetchReportOrders(
 export const customerName = (o: ReportOrder) => o.profiles?.full_name || o.shipping_address?.name || o.shipping_address?.full_name || 'زائر';
 export const customerPhone = (o: ReportOrder) => o.shipping_address?.phone || o.profiles?.phone || '';
 export const orderUnits = (o: ReportOrder) => (o.order_items ?? []).reduce((s, i) => s + (i.quantity ?? 0), 0);
-export const orderCost = (o: ReportOrder) =>
-  (o.order_items ?? []).reduce((s, i) => s + (i.products?.cost_price ?? 0) * (i.quantity ?? 0), 0);
+
+/**
+ * What one copy costs the house: the cost of the edition that was sold. The book's own cost is only its cheapest edition, which is 0 as
+ * soon as it has an e-book, so it is used only for old lines that don't say which edition they were. A digital copy costs nothing.
+ * null = a paper copy whose cost was never filled in: it is not free, it is unknown.
+ */
+export function unitCost(item: Pick<ReportOrderItem, 'is_digital' | 'products' | 'product_variants'>): number | null {
+  const edition = Number(item.product_variants?.cost_price) || 0;
+  if (edition > 0) return edition;
+  if (item.is_digital) return 0;
+  const book = Number(item.products?.cost_price) || 0;
+  return book > 0 ? book : null;
+}
+export const lineCost = (item: ReportOrderItem) => (unitCost(item) ?? 0) * (item.quantity ?? 0);
+export const orderCost = (o: ReportOrder) => (o.order_items ?? []).reduce((s, i) => s + lineCost(i), 0);
+/** What the books of the order sold for: the total without the shipping and the collection fee, which go to the courier. */
+export const orderSales = (o: ReportOrder) => (Number(o.total_price) || 0) - (Number(o.shipping_cost) || 0) - (Number(o.cod_fee) || 0);
+
+export const STORE_PURCHASE_LABEL = 'متجر التطبيقات (App Store / Google Play)';
+/** An e-book bought inside the app is paid through the phone's store, so the order has no payment method of ours. */
+export function paymentLabel(o: Pick<ReportOrder, 'payment_methods' | 'country_id' | 'order_items'>): string {
+  const name = o.payment_methods?.method_name?.trim();
+  if (name) return name;
+  const items = o.order_items ?? [];
+  return !o.country_id && items.length > 0 && items.every((i) => i.is_digital) ? STORE_PURCHASE_LABEL : 'غير محدد';
+}
 
 /** Key for stock movement: the copy, or `p:<product>` for legacy rows with no copy. */
 export const movementKey = (variantId: string | null | undefined, productId: string | null | undefined) =>

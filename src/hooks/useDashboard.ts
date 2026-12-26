@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { accountsByEmail, customerKey } from '@/lib/customerIdentity';
+import { fetchAccounts } from '@/lib/analytics/accounts';
 import { useCountry } from '@/contexts/CountryContext';
 import { summarizeEbookOrders, type EbookOrderStats } from '@/lib/ebookOrders';
 import { ACTIVITY_VIEW, ACTIVITY_VIEW_COLUMNS, withActorProfile, type ActivityKind, type ActivityViewRow } from '@/lib/activityKind';
@@ -31,6 +33,8 @@ type OrderLite = {
     city?: string;
     governorate?: string;
     country?: string;
+    email?: string;
+    phone?: string;
   } | null;
   profiles?: {
     full_name?: string;
@@ -398,9 +402,9 @@ export function useDashboardKpi() {
         ['جديد', 'قيد المراجعة', 'تم التأكيد'].includes(o.status)
       ).length;
 
-      const uniqueCustomers = new Set(
-        validOrders.map((o) => o.user_id).filter(Boolean)
-      ).size;
+      // Everyone who bought this month, with an account or without one (same rule as the customers page and the analytics).
+      const idByEmail = accountsByEmail(await fetchAccounts().catch(() => []));
+      const uniqueCustomers = new Set(validOrders.map((o) => customerKey(o, idByEmail) ?? `order:${o.id}`)).size;
 
       return {
         totalRevenue: validOrders.reduce((s, o) => s + o.total_price, 0),

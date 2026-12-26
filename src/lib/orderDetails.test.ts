@@ -156,9 +156,9 @@ describe('the customer link', () => {
     expect(customerKeyOf({ id: 'O1', user_id: 'u-1', shipping_address: { email: 'a@b.c' } })).toBe('u-1');
   });
 
-  it('a guest is «guest:» plus the lower-cased email, else «guest:tel:» plus the digits, else nobody', () => {
+  it('a guest is «guest:» plus the lower-cased email, else «guest:tel:» plus the mobile as 01xxxxxxxxx, else nobody', () => {
     expect(customerKeyOf({ id: 'O1', user_id: null, shipping_address: { email: '  Test@Example.COM ' } })).toBe('guest:test@example.com');
-    expect(customerKeyOf({ id: 'O1', shipping_address: { email: '', phone: '+20 100-000-0000' } })).toBe('guest:tel:201000000000');
+    expect(customerKeyOf({ id: 'O1', shipping_address: { email: '', phone: '+20 100-000-0000' } })).toBe('guest:tel:01000000000');
     expect(customerKeyOf({ id: 'O1', shipping_address: { phone: ' ' } })).toBeNull();
     expect(customerKeyOf({ id: 'O1', shipping_address: null })).toBeNull();
     expect(customerKeyOf({ id: 'O1' })).toBeNull();

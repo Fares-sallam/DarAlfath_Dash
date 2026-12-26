@@ -2,9 +2,8 @@ import type { Customer } from '@/hooks/useCustomers';
 import { makeSection, type ReportDocument } from '../types';
 import { isInPeriod } from '../period';
 import { fetchReportOrders, isRealOrder } from '../data';
+import { accountsByEmail, customerKey } from '@/lib/customerIdentity';
 import { countryRef, filterMeta, mixedCurrencyNote, money, scopeMeta, type ReportScope } from './common';
-
-const norm = (e?: string | null) => (e ?? '').trim().toLowerCase();
 
 export async function buildCustomersReport(
   scope: ReportScope,
@@ -13,18 +12,15 @@ export async function buildCustomersReport(
   const { period } = scope;
   const whole = !period.from && !period.to;
 
-  // Same attribution as the customers page: account first, then a guest
-  // order's email mapped to an account with that email, else the guest itself.
+  // Same attribution as the customers page (lib/customerIdentity).
   const activity = new Map<string, { orders: number; spent: number }>();
   if (!whole) {
-    const idByEmail = new Map<string, string>();
-    for (const c of opts.customers) if (!c.isGuest && c.email) idByEmail.set(norm(c.email), c.id);
+    const idByEmail = accountsByEmail(opts.customers.filter((c) => !c.isGuest));
 
     const orders = await fetchReportOrders(period, countryRef(scope), 'analytics');
     for (const o of orders) {
       if (!isRealOrder(o)) continue;
-      const email = norm(o.shipping_address?.email);
-      const key = o.user_id ?? (email ? (idByEmail.get(email) ?? `guest:${email}`) : null);
+      const key = customerKey(o, idByEmail);
       if (!key) continue;
       const a = activity.get(key) ?? { orders: 0, spent: 0 };
       a.orders += 1;

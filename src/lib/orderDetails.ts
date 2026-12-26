@@ -3,6 +3,8 @@
  * left, and where the customer's name leads. Pure functions, no React, so they can be tested hard.
  */
 
+import { customerKey } from '@/lib/customerIdentity';
+
 /** The normal road of an order, in order. «ملغي» and «مرتجع» are exits, not steps. */
 export const STATUS_FLOW = ['جديد', 'قيد المراجعة', 'تم التأكيد', 'جاري الشحن', 'تم التوصيل'] as const;
 export const ALL_ORDER_STATUSES = [...STATUS_FLOW, 'ملغي', 'مرتجع'] as const;
@@ -167,11 +169,7 @@ export interface CustomerLinkInput {
  * account «guest:» plus the email, or plus «tel:» and the number when no email was left (the same rule as the list).
  */
 export function customerKeyOf(o: CustomerLinkInput): string | null {
-  if (o.user_id) return o.user_id;
-  const email = (o.shipping_address?.email ?? '').trim().toLowerCase();
-  if (email) return `guest:${email}`;
-  const phone = (o.shipping_address?.phone ?? '').replace(/\D/g, '');
-  return phone ? `guest:tel:${phone}` : null;
+  return customerKey(o, new Map());
 }
 
 /** «إدارة العملاء» opened on this buyer's file. The order id is a second way to find them when the key is not enough. */

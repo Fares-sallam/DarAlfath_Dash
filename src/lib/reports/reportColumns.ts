@@ -40,12 +40,13 @@ export const CUSTOMERS_REPORT_GROUPS: readonly ColumnGroup[] = [
 ];
 
 export const ANALYTICS_REPORT_GROUPS: readonly ColumnGroup[] = [
-  labelGroup('timeline', 'ورقة «الأداء عبر الزمن»', ['الفترة', 'الطلبات', 'النسخ المباعة', 'الإيرادات', 'التكلفة', 'صافي الربح', 'هامش الربح'], { optional: true, locked: 'الفترة' }),
+  labelGroup('timeline', 'ورقة «الأداء عبر الزمن»', ['الفترة', 'الطلبات', 'النسخ المباعة', 'الإيرادات', 'مبيعات الكتب', 'التكلفة', 'صافي الربح', 'هامش الربح'], { optional: true, locked: 'الفترة' }),
   labelGroup('topBooks', 'ورقة «الكتب الأكثر مبيعًا»', ['#', 'الكتاب', 'المؤلف', 'النسخ المباعة', 'الإيرادات', 'التكلفة', 'الربح', 'من إجمالي المبيعات'], { optional: true, locked: 'الكتاب' }),
   labelGroup('statuses', 'ورقة «الطلبات حسب الحالة»', ['الحالة', 'عدد الطلبات', 'النسبة', 'القيمة'], { optional: true, locked: 'الحالة' }),
   labelGroup('payments', 'ورقة «طرق الدفع»', ['طريقة الدفع', 'عدد الطلبات', 'النسبة', 'القيمة'], { optional: true, locked: 'طريقة الدفع' }),
-  labelGroup('regions', 'ورقة «التوزيع الجغرافي»', ['المحافظة', 'عدد الطلبات', 'النسبة', 'الإيرادات'], { optional: true, locked: 'المحافظة' }),
-  labelGroup('topCustomers', 'ورقة «العملاء الأعلى إنفاقًا»', ['العميل', 'الهاتف', 'المنطقة', 'عدد الطلبات', 'إجمالي الإنفاق', 'متوسط الطلب', 'آخر طلب'], { optional: true, locked: 'العميل' }),
+  labelGroup('regions', 'ورقة «المحافظات»', ['المحافظة', 'عدد الطلبات', 'النسبة', 'الإيرادات'], { optional: true, locked: 'المحافظة' }),
+  labelGroup('cities', 'ورقة «المدن»', ['المدينة', 'المحافظة', 'عدد الطلبات', 'النسبة', 'الإيرادات'], { optional: true, locked: 'المدينة' }),
+  labelGroup('topCustomers', 'ورقة «العملاء الأعلى إنفاقًا»', ['العميل', 'الحساب', 'الهاتف', 'المنطقة', 'عدد الطلبات', 'إجمالي الإنفاق', 'متوسط الطلب', 'آخر طلب'], { optional: true, locked: 'العميل' }),
 ];
 
 export const ACTIVITY_REPORT_GROUPS: readonly ColumnGroup[] = [

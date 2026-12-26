@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { useCountry } from '@/contexts/CountryContext';
 import { countryScopeFilter } from '@/lib/ebookOrders';
+import { GUEST_PREFIX, accountsByEmail, customerKey, isGuestKey, normEmail } from '@/lib/customerIdentity';
 
 /* ── Types ── */
 export interface CustomerOrder {
@@ -78,10 +79,7 @@ type Agg = {
   orderIds: string[];
 };
 
-const norm = (e?: string | null) => (e ?? '').trim().toLowerCase();
-
-const GUEST_PREFIX = 'guest:';
-export const isGuestId = (id: string) => id.startsWith(GUEST_PREFIX);
+export const isGuestId = isGuestKey;
 
 /* ── Fetch customers with aggregated order data (country-aware) ── */
 export function useCustomers() {
@@ -130,11 +128,7 @@ export function useCustomers() {
 
       // البريد → معرّف الحساب، حتى يُنسب طلب أُنشئ كضيف لصاحب الحساب
       // إن كان بنفس البريد بدل أن يظهر كعميل منفصل.
-      const profileIdByEmail = new Map<string, string>();
-      for (const p of profileRows) {
-        const e = norm(p.email);
-        if (e) profileIdByEmail.set(e, p.id);
-      }
+      const profileIdByEmail = accountsByEmail(profileRows);
 
       // ── 4. تجميع الإحصاءات ───────────────────────────────────
       const aggByKey: Record<string, Agg> = {};
@@ -142,12 +136,9 @@ export function useCustomers() {
       const guestInfo: Record<string, { email: string; name?: string; phone?: string; countryId?: string | null; firstAt: string }> = {};
 
       for (const o of orders) {
-        const email = norm(o.shipping_address?.email);
+        const email = normEmail(o.shipping_address?.email);
         // A guest who left no email (the checkout lets them) is known by their mobile number.
-        const phoneKey = (o.shipping_address?.phone ?? '').replace(/\D/g, '');
-        const key = o.user_id
-          ?? (email ? (profileIdByEmail.get(email) ?? `${GUEST_PREFIX}${email}`) : null)
-          ?? (phoneKey ? `${GUEST_PREFIX}tel:${phoneKey}` : null);
+        const key = customerKey(o, profileIdByEmail);
         if (!key) continue; // طلب بلا حساب وبلا بريد ولا هاتف — لا سبيل لنسبته
         const guestName = o.shipping_address?.name ?? o.shipping_address?.full_name;
 
@@ -231,7 +222,7 @@ export function useCustomers() {
 /* ── Fetch a single customer's orders (country-aware) ──
    يقبل العميل كاملاً لأن الضيف لا يملك user_id — يُبحث له بالبريد. */
 export function useCustomerOrders(
-  customer: { id: string; email?: string; isGuest?: boolean } | null
+  customer: { id: string; email?: string; isGuest?: boolean; orderIds?: string[] } | null
 ) {
   const { selectedCountry } = useCountry();
 
@@ -270,6 +261,15 @@ export function useCustomerOrders(
       if (email) {
         const { data, error } = await applyCountry(
           supabase.from('orders').select(select).eq('shipping_address->>email', email) as never
+        );
+        if (error) throw error;
+        results.push(...((data ?? []) as CustomerOrder[]));
+      }
+
+      // A guest who left only a phone number has neither an account nor an e-mail to search by: their orders are the ones grouped above.
+      if (customer.isGuest && !email && customer.orderIds?.length) {
+        const { data, error } = await applyCountry(
+          supabase.from('orders').select(select).in('id', customer.orderIds) as never
         );
         if (error) throw error;
         results.push(...((data ?? []) as CustomerOrder[]));
